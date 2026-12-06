@@ -39,7 +39,7 @@ rejected by name.
 
 Example (live pricer, London, January call, strike 400 °C·day, tick £20, seasons 1991–2023,
 target 2024, OU seed 42): burn £460.55, normal £464.90, detrended burn £463.76, detrended normal
-£468.59, OU £346.61 ± 1.58 (variance ratio 1.12, yearly effect 0).
+£468.59, OU £346.61 ± 1.58 (variance ratio 1.123, yearly effect 0).
 
 ## Quick start
 

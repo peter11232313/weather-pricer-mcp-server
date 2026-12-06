@@ -27,11 +27,20 @@ ContractKind = Annotated[
     Literal["call", "put", "swap"],
     Field(description="call pays above the strike, put below it, swap pays index minus strike."),
 ]
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"  # YYYY-MM, as the pricer parses months
 FirstMonth = Annotated[
-    str, Field(description="First accrual month, YYYY-MM; the year is a template, e.g. 2001-01.")
+    str,
+    Field(
+        pattern=MONTH_PATTERN,
+        description="First accrual month, YYYY-MM; the year is a template, e.g. 2001-01.",
+    ),
 ]
 LastMonth = Annotated[
-    str, Field(description="Last accrual month, YYYY-MM; e.g. 2002-03 for a Nov-Mar season.")
+    str,
+    Field(
+        pattern=MONTH_PATTERN,
+        description="Last accrual month, YYYY-MM; e.g. 2002-03 for a Nov-Mar season.",
+    ),
 ]
 Strike = Annotated[float, Field(description="Strike in HDD index points, °C·day.")]
 Tick = Annotated[float, Field(description="Payout per index point, GBP per °C·day.")]

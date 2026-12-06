@@ -130,6 +130,8 @@ class HttpPricerClient:
             raise PricerUnavailable(url, endpoint, f"timed out after {timeout_s:g} s") from e
         except httpx.TransportError as e:
             raise PricerUnavailable(url, endpoint, f"connection failed: {e}") from e
+        except httpx.HTTPError as e:  # decoding, redirects: still a failed call, with a reason
+            raise PricerUnavailable(url, endpoint, f"request failed: {e}") from e
         if response.status_code != 200:
             raise _error_from(response)
         try:

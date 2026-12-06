@@ -230,3 +230,18 @@ async def test_run_backtest_include_targets_structured_content_has_targets_uncha
 
     assert not result.is_error, _text(result)
     assert result.structured_content == body
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tool", ["price_contract", "run_backtest"])
+async def test_malformed_month_is_tool_error_naming_the_field(tool: str) -> None:
+    # Code review round 1: a bad month must say which argument is wrong, not only that the tool
+    # failed, so the model can correct itself.
+    args = {**(PRICE_ARGS if tool == "price_contract" else BACKTEST_ARGS), "first_month": "January"}
+    fake = fake_from_fixtures()
+
+    result = await _call(fake, tool, args)
+
+    assert result.is_error
+    assert "first_month" in _text(result)
+    assert fake.call_count == 0

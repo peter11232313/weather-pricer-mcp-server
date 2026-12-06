@@ -11,6 +11,9 @@ DEFAULT_PRICER_URL = "http://127.0.0.1:8080"
 class Settings:
     """Where the pricer is and how long each endpoint may take.
 
+    Timeouts apply to each phase of a call (connect, write, read), as httpx does, not to the
+    whole call.
+
     Attributes:
         pricer_url: Base URL of the pricer, without a trailing slash.
         cities_timeout_s: Timeout for GET /cities, seconds.
