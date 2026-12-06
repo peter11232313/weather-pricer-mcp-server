@@ -22,7 +22,10 @@ class PricerError(PricerMcpError):
             error: The pricer's error code.
             message: The pricer's message.
         """
-        raise NotImplementedError
+        super().__init__(f"{status} {error}: {message}")
+        self.status = status
+        self.error = error
+        self.message = message
 
 
 class PricerUnavailable(PricerMcpError):
@@ -42,11 +45,14 @@ class PricerUnavailable(PricerMcpError):
             endpoint: The endpoint called.
             reason: What went wrong.
         """
-        raise NotImplementedError
+        super().__init__(f"pricer not reachable at {url} ({endpoint}): {reason}")
+        self.url = url
+        self.endpoint = endpoint
+        self.reason = reason
 
 
 class PricerResponseInvalid(PricerMcpError):
-    """A 200 response did not match the expected schema (API drift)."""
+    """A 200 response did not match the expected schema (API drift); names endpoint and field."""
 
 
 class InvalidToolArguments(PricerMcpError):
