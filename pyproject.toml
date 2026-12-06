@@ -1,0 +1,44 @@
+[project]
+name = "weather-pricer-mcp-server"
+version = "0.1.0"
+description = "MCP server exposing the weather-derivatives pricer as tools for AI agents"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []  # runtime dependencies arrive with spec 001 (mcp, httpx, pydantic)
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",   # tests
+    "ruff>=0.8",     # lint and format
+    "mypy>=1.13",    # strict type checking
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/weather_pricer_mcp"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs a running pricer (skipped otherwise)"]
+addopts = "-m 'not integration'"
