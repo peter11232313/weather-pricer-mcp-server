@@ -9,7 +9,7 @@ any MCP client can call (Claude Desktop, Claude Code, a LangGraph agent later): 
 and season window, price a contract with all methods, and run a walk-forward backtest.
 
 ## Scope
-In (package `weather_pricer_mcp`, official MCP Python SDK, `FastMCP`):
+In (package `weather_pricer_mcp`, official MCP Python SDK 2.x, `MCPServer`):
 - **Pricer client** (`client.py`): async `httpx` client for the pricer's `GET /cities`,
   `POST /price` and `POST /backtest`, behind a `PricerApi` `Protocol` so tests use a fake.
   - Base URL from `PRICER_URL` (default `http://127.0.0.1:8080`).
@@ -110,7 +110,7 @@ Out:
 - [ ] ruff, ruff format, mypy strict and pytest green; docstrings on public API; CHANGELOG.
 
 ## Open questions
-1. **SDK.** Recommended: the official `mcp` Python SDK (`FastMCP`), the reference implementation.
+1. **SDK.** Recommended: the official `mcp` Python SDK, the reference implementation (2.x: `MCPServer`).
    Alternative: `fastmcp` 2.x (third-party; more features, one more dependency to justify).
 2. **Async.** Recommended: async tools with `httpx.AsyncClient`, since the SDK is async and
    backtests are slow. Alternative: sync tools in a thread.
@@ -126,3 +126,11 @@ Owner OK 2026-12-06, all recommendations: the official `mcp` Python SDK (`FastMC
 with `httpx.AsyncClient`; fixtures recorded once from the real pricer and committed; flat, typed
 snake_case tool arguments; private for now, licence chosen before going public. The pricer's
 `GET /cities` is merged (pricer PR #38).
+
+SDK decision (owner OK 2026-12-06): `mcp` 2.x (2.3.0 installed), where `FastMCP` is renamed
+`MCPServer`. Checked against the installed version before tests: tools are registered with
+`add_tool`; pydantic return values give `structuredContent` with the models' camelCase aliases plus
+a JSON text block; a plain exception reaches the client only as "Error executing tool X", so pricer
+errors are raised as `ToolError` (the client then sees "Error executing tool X: 400 invalid_request:
+…"); unknown arguments are ignored by default, so a `call_tool` override rejects them, naming them;
+`Client(server)` gives an in-memory session for tests; the HTTP host and port go to the transport run.
