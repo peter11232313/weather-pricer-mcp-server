@@ -1,0 +1,70 @@
+"""The MCP server: registers the tools and rejects unknown arguments (spec 001)."""
+
+import functools
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from weather_pricer_mcp.client import PricerApi
+from weather_pricer_mcp.errors import PricerMcpError
+from weather_pricer_mcp.tools import PricerTools
+
+INSTRUCTIONS = (
+    "Tools for a weather-derivatives pricer (HDD contracts on ERA5 temperatures). Start with "
+    "list_cities to choose a city and a season window inside its data. Every number comes from "
+    "the pricer: quote it as returned and never estimate a price yourself. Use describe_methods "
+    "to explain the methods and the backtest measures."
+)
+
+
+class _StrictMCPServer(MCPServer):
+    """`MCPServer` that rejects unknown tool arguments instead of silently ignoring them.
+
+    mcp 2.x ignores arguments that are not in a tool's schema (DEVELOPMENT-LOG 1.4), so a
+    misspelt optional argument would silently fall back to its default. This reads the tool's
+    schema through the SDK's tool manager, a private attribute: ``mcp>=2.3,<3`` pins it and a test
+    covers it.
+    """
+
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:  # noqa: D102 - same contract as MCPServer.call_tool
+        tool = self._tool_manager.get_tool(name)
+        if tool is not None:
+            allowed = set(tool.parameters.get("properties", {}))
+            unknown = sorted(set(arguments) - allowed)
+            if unknown:
+                raise ToolError(
+                    f"unknown argument(s) for {name}: {', '.join(unknown)}; "
+                    f"allowed: {', '.join(sorted(allowed)) or '(none)'}"
+                )
+        return await super().call_tool(name, arguments, context)
+
+
+def _as_tool_errors[**P, R](fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+    """Re-raises this package's errors as `ToolError`, so the client sees their message."""
+
+    @functools.wraps(fn)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return await fn(*args, **kwargs)
+        except PricerMcpError as e:
+            raise ToolError(str(e)) from e
+
+    return wrapper
+
+
+def build_server(api: PricerApi) -> MCPServer:
+    """Builds the server with the four tools bound to ``api``.
+
+    Args:
+        api: The pricer (real or fake).
+
+    Returns:
+        The server, ready to run over stdio or streamable HTTP.
+    """
+    tools = PricerTools(api)
+    server = _StrictMCPServer(name="weather-pricer", instructions=INSTRUCTIONS)
+    for fn in (tools.list_cities, tools.price_contract, tools.run_backtest, tools.describe_methods):
+        server.add_tool(_as_tool_errors(fn), name=fn.__name__)
+    return server

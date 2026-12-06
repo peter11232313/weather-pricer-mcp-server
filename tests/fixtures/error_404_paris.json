@@ -1,0 +1,20 @@
+{
+  "method": "POST",
+  "path": "/price",
+  "request": {
+    "city": "paris",
+    "type": "CALL",
+    "firstMonth": "2001-01",
+    "lastMonth": "2001-01",
+    "strikeHddDegC": 400.0,
+    "tickGbpPerDegC": 20.0,
+    "dailyHddDecimals": 1,
+    "firstSeasonYear": 1991,
+    "lastSeasonYear": 2023
+  },
+  "status": 404,
+  "body": {
+    "error": "city_not_found",
+    "message": "no settlement currency configured for city: paris; configured cities: london"
+  }
+}

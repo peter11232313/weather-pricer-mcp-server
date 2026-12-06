@@ -9,7 +9,7 @@ any MCP client can call (Claude Desktop, Claude Code, a LangGraph agent later): 
 and season window, price a contract with all methods, and run a walk-forward backtest.
 
 ## Scope
-In (package `weather_pricer_mcp`, official MCP Python SDK, `FastMCP`):
+In (package `weather_pricer_mcp`, official MCP Python SDK 2.x, `MCPServer`):
 - **Pricer client** (`client.py`): async `httpx` client for the pricer's `GET /cities`,
   `POST /price` and `POST /backtest`, behind a `PricerApi` `Protocol` so tests use a fake.
   - Base URL from `PRICER_URL` (default `http://127.0.0.1:8080`).
@@ -72,33 +72,33 @@ Out:
 - **Units:** as the pricer names them. °C·day for indices, GBP for payoffs, °C for temperatures.
 
 ## Acceptance criteria
-- [ ] **Client, happy path.** With an `httpx.MockTransport` returning the pricer's recorded
+- [x] **Client, happy path.** With an `httpx.MockTransport` returning the pricer's recorded
   `/cities`, `/price` and `/backtest` bodies (fixtures captured from the real pricer and committed
   under `tests/fixtures/`), the client returns models equal to the parsed bodies. Serialising them
   back with aliases gives the same JSON, field for field.
-- [ ] **Client, errors.** Given a 400 `{"error":"invalid_request","message":"missing required
+- [x] **Client, errors.** Given a 400 `{"error":"invalid_request","message":"missing required
   field: city"}`, then `PricerError` with status 400 and that message. The same holds for 404,
   422 and 500. A connection refused gives `PricerUnavailable` naming the URL and endpoint. A
   timeout gives `PricerUnavailable` naming the timeout.
-- [ ] **Schemas are strict.** An unknown field in a pricer response raises a validation error
+- [x] **Schemas are strict.** An unknown field in a pricer response raises a validation error
   naming the field, so API drift is caught. A tool call with an unknown argument is rejected by
   the tool schema.
-- [ ] **Request mapping.** `price_contract` with the example above sends exactly the JSON shown:
+- [x] **Request mapping.** `price_contract` with the example above sends exactly the JSON shown:
   optional fields omitted when unset, `contract_type` upper-cased, and `ou` only when `ou_seed`
   is given (`ou_paths` without `ou_seed` is a tool error naming both). `run_backtest` maps to the
   amendment E fields in the same way.
-- [ ] **Numbers unchanged.** For each tool, every number in the result equals the fake pricer's
+- [x] **Numbers unchanged.** For each tool, every number in the result equals the fake pricer's
   value bit for bit. A test walks every numeric field.
-- [ ] **`run_backtest` context.** With `include_targets=false` the result has the summaries and no
+- [x] **`run_backtest` context.** With `include_targets=false` the result has the summaries and no
   `targets`; with true it has both, unchanged.
-- [ ] **Errors through MCP.** Calling each tool through an in-memory MCP client session against a
+- [x] **Errors through MCP.** Calling each tool through an in-memory MCP client session against a
   fake pricer:
   - a pricer 400 gives a tool error whose text contains `400`, `invalid_request` and the message;
   - an unreachable pricer gives a tool error naming the URL.
-- [ ] **Tool listing.** The server lists exactly `list_cities`, `price_contract`, `run_backtest`
+- [x] **Tool listing.** The server lists exactly `list_cities`, `price_contract`, `run_backtest`
   and `describe_methods`, each with a non-empty description and a JSON schema. Required arguments
   are marked required.
-- [ ] **Integration (marked `integration`, skipped without a pricer).** Against a running pricer
+- [x] **Integration (marked `integration`, skipped without a pricer).** Against a running pricer
   (`PRICER_URL`):
   - `list_cities` includes london;
   - `price_contract` London Jan K400 1991–2023, target 2024 returns a burn price equal to the
@@ -107,10 +107,10 @@ Out:
 - [ ] **Manual check, recorded:** the server added to Claude Desktop or Claude Code prices London
   Jan K400 and explains why the OU price differs, with every number traceable to a tool result. A
   short transcript goes in `docs/` and the README.
-- [ ] ruff, ruff format, mypy strict and pytest green; docstrings on public API; CHANGELOG.
+- [x] ruff, ruff format, mypy strict and pytest green; docstrings on public API; CHANGELOG.
 
 ## Open questions
-1. **SDK.** Recommended: the official `mcp` Python SDK (`FastMCP`), the reference implementation.
+1. **SDK.** Recommended: the official `mcp` Python SDK, the reference implementation (2.x: `MCPServer`).
    Alternative: `fastmcp` 2.x (third-party; more features, one more dependency to justify).
 2. **Async.** Recommended: async tools with `httpx.AsyncClient`, since the SDK is async and
    backtests are slow. Alternative: sync tools in a thread.
@@ -126,3 +126,17 @@ Owner OK 2026-12-06, all recommendations: the official `mcp` Python SDK (`FastMC
 with `httpx.AsyncClient`; fixtures recorded once from the real pricer and committed; flat, typed
 snake_case tool arguments; private for now, licence chosen before going public. The pricer's
 `GET /cities` is merged (pricer PR #38).
+
+SDK decision (owner OK 2026-12-06): `mcp` 2.x (2.3.0 installed), where `FastMCP` is renamed
+`MCPServer`. Checked against the installed version before tests: tools are registered with
+`add_tool`; pydantic return values give `structuredContent` with the models' camelCase aliases plus
+a JSON text block; a plain exception reaches the client only as "Error executing tool X", so pricer
+errors are raised as `ToolError` (the client then sees "Error executing tool X: 400 invalid_request:
+…"); unknown arguments are ignored by default, so a `call_tool` override rejects them, naming them;
+`Client(server)` gives an in-memory session for tests; the HTTP host and port go to the transport run.
+
+Recorded 2026-12-07: the integration tests pass against the pricer jar (`list_cities` gives london
+1991-01-01..2024-12-31, 12,419 days; `price_contract` burn equals a direct `POST /price`). Through
+the tools, London Jan K400 1991–2023, target 2024, OU seed 42: burn £460.55, normal £464.90,
+detrended burn £463.76, detrended normal £468.59, OU £346.61 ± 1.58 (variance ratio 1.123, σ_U 0).
+The manual client check (AC10) is pending the owner.

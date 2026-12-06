@@ -1,0 +1,320 @@
+{
+  "method": "POST",
+  "path": "/backtest",
+  "request": {
+    "city": "london",
+    "type": "CALL",
+    "firstMonth": "2001-01",
+    "lastMonth": "2001-01",
+    "strikeHddDegC": 400.0,
+    "tickGbpPerDegC": 20.0,
+    "dailyHddDecimals": 1,
+    "firstSeasonYear": 1991,
+    "firstTargetSeasonYear": 2020,
+    "lastTargetSeasonYear": 2024
+  },
+  "status": 200,
+  "body": {
+    "city": "london",
+    "currency": "GBP",
+    "firstSeasonYear": 1991,
+    "firstTargetSeasonYear": 2020,
+    "lastTargetSeasonYear": 2024,
+    "ou": null,
+    "summaries": [
+      {
+        "method": "BURN",
+        "targetCount": 5,
+        "payoffBiasGbp": 129.94821957056658,
+        "payoffBiasStdErrorGbp": 178.80164455803435,
+        "payoffRmseGbp": 380.4821311917169,
+        "indexBiasHddDegC": 5.199841659082426,
+        "indexBiasStdErrorHddDegC": 15.64831994161374,
+        "insideCount": 4,
+        "coverage90": 0.8,
+        "meanCrpsHddDegC": 18.499476157583693,
+        "pairedCrpsDiffHddDegC": -0.6430789866660469,
+        "pairedCrpsDiffStdErrorHddDegC": 0.8343446922841651
+      },
+      {
+        "method": "NORMAL",
+        "targetCount": 5,
+        "payoffBiasGbp": 132.6213679342694,
+        "payoffBiasStdErrorGbp": 178.94970747435835,
+        "payoffRmseGbp": 381.68104282684857,
+        "indexBiasHddDegC": 5.199841659082426,
+        "indexBiasStdErrorHddDegC": 15.64831994161374,
+        "insideCount": 5,
+        "coverage90": 1.0,
+        "meanCrpsHddDegC": 18.165825708447528,
+        "pairedCrpsDiffHddDegC": -0.9767294358022127,
+        "pairedCrpsDiffStdErrorHddDegC": 0.5931468625083729
+      },
+      {
+        "method": "DETRENDED_BURN",
+        "targetCount": 5,
+        "payoffBiasGbp": 137.51771092459632,
+        "payoffBiasStdErrorGbp": 189.5740321116136,
+        "payoffRmseGbp": 403.3167185006856,
+        "indexBiasHddDegC": 5.859188808271813,
+        "indexBiasStdErrorHddDegC": 16.587715227131024,
+        "insideCount": 4,
+        "coverage90": 0.8,
+        "meanCrpsHddDegC": 19.526801134846462,
+        "pairedCrpsDiffHddDegC": 0.3842459905967246,
+        "pairedCrpsDiffStdErrorHddDegC": 0.3336707322228542
+      },
+      {
+        "method": "DETRENDED_NORMAL",
+        "targetCount": 5,
+        "payoffBiasGbp": 141.4163588814112,
+        "payoffBiasStdErrorGbp": 190.63898403240802,
+        "payoffRmseGbp": 406.65891787948163,
+        "indexBiasHddDegC": 5.859188808271813,
+        "indexBiasStdErrorHddDegC": 16.587715227131024,
+        "insideCount": 5,
+        "coverage90": 1.0,
+        "meanCrpsHddDegC": 19.142555144249737,
+        "pairedCrpsDiffHddDegC": 0.0,
+        "pairedCrpsDiffStdErrorHddDegC": 0.0
+      }
+    ],
+    "targets": [
+      {
+        "seasonYear": 2020,
+        "realisedIndexHddDegC": 354.9,
+        "realisedPayoffGbp": 0.0,
+        "forecasts": [
+          {
+            "method": "BURN",
+            "expectedPayoffGbp": 475.7241379310345,
+            "meanIndexHddDegC": 414.003448275862,
+            "sdIndexHddDegC": 40.417380302808745,
+            "indexQ05HddDegC": 355.0,
+            "indexQ95HddDegC": 480.96,
+            "crpsHddDegC": 38.050178359096336,
+            "inside90": false
+          },
+          {
+            "method": "NORMAL",
+            "expectedPayoffGbp": 481.68302741495654,
+            "meanIndexHddDegC": 414.003448275862,
+            "sdIndexHddDegC": 40.417380302808745,
+            "indexQ05HddDegC": 347.5208994157719,
+            "indexQ95HddDegC": 480.4859971359521,
+            "crpsHddDegC": 38.880405503992215,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_BURN",
+            "expectedPayoffGbp": 515.6551724137931,
+            "meanIndexHddDegC": 417.3551724137931,
+            "sdIndexHddDegC": 40.39826363141735,
+            "indexQ05HddDegC": 359.09999999999997,
+            "indexQ95HddDegC": 484.91999999999996,
+            "crpsHddDegC": 40.995005945303234,
+            "inside90": false
+          },
+          {
+            "method": "DETRENDED_NORMAL",
+            "expectedPayoffGbp": 525.1784759777711,
+            "meanIndexHddDegC": 417.3551724137931,
+            "sdIndexHddDegC": 40.39826363141735,
+            "indexQ05HddDegC": 350.90406856647473,
+            "indexQ95HddDegC": 483.8062762611115,
+            "crpsHddDegC": 41.79336736254013,
+            "inside90": true
+          }
+        ]
+      },
+      {
+        "seasonYear": 2021,
+        "realisedIndexHddDegC": 450.1,
+        "realisedPayoffGbp": 1002.0000000000005,
+        "forecasts": [
+          {
+            "method": "BURN",
+            "expectedPayoffGbp": 459.8666666666667,
+            "meanIndexHddDegC": 412.03333333333325,
+            "sdIndexHddDegC": 41.154287775380716,
+            "indexQ05HddDegC": 352.09499999999997,
+            "indexQ95HddDegC": 480.255,
+            "crpsHddDegC": 23.555777777777767,
+            "inside90": true
+          },
+          {
+            "method": "NORMAL",
+            "expectedPayoffGbp": 462.6346436886882,
+            "meanIndexHddDegC": 412.03333333333325,
+            "sdIndexHddDegC": 41.154287775380716,
+            "indexQ05HddDegC": 344.3386453716095,
+            "indexQ95HddDegC": 479.728021295057,
+            "crpsHddDegC": 22.742612102616484,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_BURN",
+            "expectedPayoffGbp": 429.20000000000005,
+            "meanIndexHddDegC": 409.2999999999999,
+            "sdIndexHddDegC": 41.18652273708492,
+            "indexQ05HddDegC": 350.675,
+            "indexQ95HddDegC": 476.835,
+            "crpsHddDegC": 25.695333333333352,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_NORMAL",
+            "expectedPayoffGbp": 429.96311464663336,
+            "meanIndexHddDegC": 409.2999999999999,
+            "sdIndexHddDegC": 41.18652273708492,
+            "indexQ05HddDegC": 341.5522887497689,
+            "indexQ95HddDegC": 477.0477112502309,
+            "crpsHddDegC": 24.549470131936513,
+            "inside90": true
+          }
+        ]
+      },
+      {
+        "seasonYear": 2022,
+        "realisedIndexHddDegC": 415.7,
+        "realisedPayoffGbp": 313.9999999999998,
+        "forecasts": [
+          {
+            "method": "BURN",
+            "expectedPayoffGbp": 477.35483870967744,
+            "meanIndexHddDegC": 413.2612903225806,
+            "sdIndexHddDegC": 41.0361278015633,
+            "indexQ05HddDegC": 352.35,
+            "indexQ95HddDegC": 479.55,
+            "crpsHddDegC": 10.447658688865761,
+            "inside90": true
+          },
+          {
+            "method": "NORMAL",
+            "expectedPayoffGbp": 476.98339790413576,
+            "meanIndexHddDegC": 413.2612903225806,
+            "sdIndexHddDegC": 41.0361278015633,
+            "indexQ05HddDegC": 345.7609637017891,
+            "indexQ95HddDegC": 480.7616169433721,
+            "crpsHddDegC": 9.647738053325645,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_BURN",
+            "expectedPayoffGbp": 489.2258064516129,
+            "meanIndexHddDegC": 414.37741935483876,
+            "sdIndexHddDegC": 40.98850822427687,
+            "indexQ05HddDegC": 353.0,
+            "indexQ95HddDegC": 480.85,
+            "crpsHddDegC": 10.396462018730492,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_NORMAL",
+            "expectedPayoffGbp": 490.7305580059226,
+            "meanIndexHddDegC": 414.37741935483876,
+            "sdIndexHddDegC": 40.98850822427687,
+            "indexQ05HddDegC": 346.95542217672573,
+            "indexQ95HddDegC": 481.7994165329518,
+            "crpsHddDegC": 9.595832222398542,
+            "inside90": true
+          }
+        ]
+      },
+      {
+        "seasonYear": 2023,
+        "realisedIndexHddDegC": 404.3,
+        "realisedPayoffGbp": 86.00000000000023,
+        "forecasts": [
+          {
+            "method": "BURN",
+            "expectedPayoffGbp": 472.25,
+            "meanIndexHddDegC": 413.3375,
+            "sdIndexHddDegC": 40.371131093969254,
+            "indexQ05HddDegC": 352.605,
+            "indexQ95HddDegC": 478.845,
+            "crpsHddDegC": 10.948632812499966,
+            "inside90": true
+          },
+          {
+            "method": "NORMAL",
+            "expectedPayoffGbp": 472.9106139749706,
+            "meanIndexHddDegC": 413.3375,
+            "sdIndexHddDegC": 40.371131093969254,
+            "indexQ05HddDegC": 346.93102646353,
+            "indexQ95HddDegC": 479.74397353647,
+            "crpsHddDegC": 10.238292413827235,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_BURN",
+            "expectedPayoffGbp": 485.75,
+            "meanIndexHddDegC": 414.59062499999993,
+            "sdIndexHddDegC": 40.34290407586189,
+            "indexQ05HddDegC": 353.355,
+            "indexQ95HddDegC": 480.21500000000003,
+            "crpsHddDegC": 11.049316406249993,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_NORMAL",
+            "expectedPayoffGbp": 488.6214223322745,
+            "meanIndexHddDegC": 414.59062499999993,
+            "sdIndexHddDegC": 40.34290407586189,
+            "indexQ05HddDegC": 348.23058208561474,
+            "indexQ95HddDegC": 480.9506679143851,
+            "crpsHddDegC": 10.469485028773454,
+            "inside90": true
+          }
+        ]
+      },
+      {
+        "seasonYear": 2024,
+        "realisedIndexHddDegC": 414.7,
+        "realisedPayoffGbp": 293.9999999999998,
+        "forecasts": [
+          {
+            "method": "BURN",
+            "expectedPayoffGbp": 460.54545454545456,
+            "meanIndexHddDegC": 413.0636363636363,
+            "sdIndexHddDegC": 39.76645742788307,
+            "indexQ05HddDegC": 352.86,
+            "indexQ95HddDegC": 478.14,
+            "crpsHddDegC": 9.495133149678637,
+            "inside90": true
+          },
+          {
+            "method": "NORMAL",
+            "expectedPayoffGbp": 464.8951566885961,
+            "meanIndexHddDegC": 413.0636363636363,
+            "sdIndexHddDegC": 39.76645742788307,
+            "indexQ05HddDegC": 347.65179054051146,
+            "indexQ95HddDegC": 478.47548218676116,
+            "crpsHddDegC": 9.320080468476059,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_BURN",
+            "expectedPayoffGbp": 463.75757575757575,
+            "meanIndexHddDegC": 413.37272727272733,
+            "sdIndexHddDegC": 39.73956838535801,
+            "indexQ05HddDegC": 352.9,
+            "indexQ95HddDegC": 478.32,
+            "crpsHddDegC": 9.497887970615253,
+            "inside90": true
+          },
+          {
+            "method": "DETRENDED_NORMAL",
+            "expectedPayoffGbp": 468.58822344445485,
+            "meanIndexHddDegC": 413.37272727272733,
+            "sdIndexHddDegC": 39.73956838535801,
+            "indexQ05HddDegC": 348.00511123565195,
+            "indexQ95HddDegC": 478.7403433098027,
+            "crpsHddDegC": 9.304620975600061,
+            "inside90": true
+          }
+        ]
+      }
+    ]
+  }
+}
