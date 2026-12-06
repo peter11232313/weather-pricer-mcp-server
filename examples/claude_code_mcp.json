@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "weather-pricer": {
+      "type": "stdio",
+      "command": "C:/path/to/weather-pricer-mcp-server/.venv/Scripts/weather-pricer-mcp.exe",
+      "args": [],
+      "env": {
+        "PRICER_URL": "http://127.0.0.1:8080"
+      }
+    }
+  }
+}

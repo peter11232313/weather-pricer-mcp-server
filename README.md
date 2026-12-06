@@ -4,8 +4,8 @@ An MCP (Model Context Protocol) server that lets AI agents use a production weat
 pricer as tools: list the cities it can price, price an HDD contract with five methods, and run a
 walk-forward backtest, with every number coming from the pricer, never from the model.
 
-> Status: scaffold. The server is specified in [spec 001](docs/specs/001-mcp-server.md) and built
-> through the workflow in [AGENTS.md](AGENTS.md).
+> Status: step 1 done, [spec 001](docs/specs/001-mcp-server.md). Built spec-first with tests
+> written before the code (see [AGENTS.md](AGENTS.md)).
 
 ## How it fits together
 
@@ -21,6 +21,45 @@ weather-derivatives-pricer (Java 21, Spring Boot, hexagonal)
         ▼
 ERA5 daily temperatures at the settlement station
 ```
+
+## Tools
+
+| Tool | Calls | What it returns |
+| --- | --- | --- |
+| `list_cities` | `GET /cities` | Configured cities with currency and data range (or why they have none). Call first. |
+| `price_contract` | `POST /price` | Expected payoff in GBP from burn and normal; detrended burn and normal with a `target_season_year`; the OU daily simulation with an `ou_seed`. Diagnostics included. |
+| `run_backtest` | `POST /backtest` | Walk-forward scores per method: bias, RMSE, 90% coverage, CRPS, paired CRPS difference against DETRENDED_NORMAL. Per-target detail only with `include_targets`. |
+| `describe_methods` | (none) | How the five methods work and how to read the diagnostics and backtest measures. |
+
+Design rules: every number is the pricer's own value, passed through unchanged (a test checks
+each one bit for bit); the schemas mirror the pricer's JSON and reject unknown fields, so API drift
+fails loudly; pricer errors reach the model with their status and message
+(`400 invalid_request: missing required field: city`); unknown or misspelt tool arguments are
+rejected by name.
+
+Example (live pricer, London, January call, strike 400 °C·day, tick £20, seasons 1991–2023,
+target 2024, OU seed 42): burn £460.55, normal £464.90, detrended burn £463.76, detrended normal
+£468.59, OU £346.61 ± 1.58 (variance ratio 1.12, yearly effect 0).
+
+## Quick start
+
+1. Run the pricer (repository `weather-derivatives-pricer`, from its root):
+   `java -jar pricer/build/libs/pricer-0.1.0-SNAPSHOT.jar` (listens on `127.0.0.1:8080`). Use the
+   jar rather than `./gradlew bootRun`: long backtests run about twice as fast, which matters
+   because MCP clients time tool calls out.
+2. Install this server: `python -m venv .venv`, activate it, `pip install -e .`
+3. Add it to a client: copy [`examples/claude_desktop_config.json`](examples/claude_desktop_config.json)
+   (Claude Desktop) or [`examples/claude_code_mcp.json`](examples/claude_code_mcp.json) (Claude
+   Code, as `.mcp.json`) and set the path to `.venv/Scripts/weather-pricer-mcp.exe`
+   (`.venv/bin/weather-pricer-mcp` on Linux and macOS). `PRICER_URL` defaults to
+   `http://127.0.0.1:8080`.
+4. Or serve over streamable HTTP: `weather-pricer-mcp --transport http --port 8765` (localhost only).
+
+## Tests
+
+- `pytest -q`: 176 unit tests, no network; the pricer is a fake built from real recorded responses
+  (`tests/fixtures/`, re-recorded with `scripts/record_fixtures.py`).
+- `PRICER_URL=http://127.0.0.1:8080 pytest -q -m integration`: against a running pricer.
 
 ## Roadmap
 1. **MCP server** over `/cities`, `/price`, `/backtest` (spec 001).
