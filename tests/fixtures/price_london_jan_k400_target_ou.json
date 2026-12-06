@@ -1,0 +1,510 @@
+{
+  "method": "POST",
+  "path": "/price",
+  "request": {
+    "city": "london",
+    "type": "CALL",
+    "firstMonth": "2001-01",
+    "lastMonth": "2001-01",
+    "strikeHddDegC": 400.0,
+    "tickGbpPerDegC": 20.0,
+    "dailyHddDecimals": 1,
+    "firstSeasonYear": 1991,
+    "lastSeasonYear": 2023,
+    "targetSeasonYear": 2024,
+    "ou": {
+      "paths": 2000,
+      "seed": 42
+    }
+  },
+  "status": 200,
+  "body": {
+    "city": "london",
+    "currency": "GBP",
+    "seasons": [
+      {
+        "seasonYear": 1991,
+        "indexHddDegC": 438.1,
+        "payoffGbp": 762.0000000000005
+      },
+      {
+        "seasonYear": 1992,
+        "indexHddDegC": 435.8,
+        "payoffGbp": 716.0000000000002
+      },
+      {
+        "seasonYear": 1993,
+        "indexHddDegC": 362.8,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 1994,
+        "indexHddDegC": 395.1,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 1995,
+        "indexHddDegC": 412.4,
+        "payoffGbp": 247.99999999999955
+      },
+      {
+        "seasonYear": 1996,
+        "indexHddDegC": 419.2,
+        "payoffGbp": 383.9999999999998
+      },
+      {
+        "seasonYear": 1997,
+        "indexHddDegC": 486.6,
+        "payoffGbp": 1732.0000000000005
+      },
+      {
+        "seasonYear": 1998,
+        "indexHddDegC": 392.8,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 1999,
+        "indexHddDegC": 374.7,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2000,
+        "indexHddDegC": 415.6,
+        "payoffGbp": 312.00000000000045
+      },
+      {
+        "seasonYear": 2001,
+        "indexHddDegC": 448.4,
+        "payoffGbp": 967.9999999999995
+      },
+      {
+        "seasonYear": 2002,
+        "indexHddDegC": 384.2,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2003,
+        "indexHddDegC": 427.5,
+        "payoffGbp": 550.0
+      },
+      {
+        "seasonYear": 2004,
+        "indexHddDegC": 398.9,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2005,
+        "indexHddDegC": 382.5,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2006,
+        "indexHddDegC": 423.3,
+        "payoffGbp": 466.0000000000002
+      },
+      {
+        "seasonYear": 2007,
+        "indexHddDegC": 341.7,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2008,
+        "indexHddDegC": 349.8,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2009,
+        "indexHddDegC": 472.5,
+        "payoffGbp": 1450.0
+      },
+      {
+        "seasonYear": 2010,
+        "indexHddDegC": 513.4,
+        "payoffGbp": 2267.9999999999995
+      },
+      {
+        "seasonYear": 2011,
+        "indexHddDegC": 431.0,
+        "payoffGbp": 620.0
+      },
+      {
+        "seasonYear": 2012,
+        "indexHddDegC": 384.5,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2013,
+        "indexHddDegC": 450.5,
+        "payoffGbp": 1010.0
+      },
+      {
+        "seasonYear": 2014,
+        "indexHddDegC": 374.6,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2015,
+        "indexHddDegC": 414.6,
+        "payoffGbp": 292.00000000000045
+      },
+      {
+        "seasonYear": 2016,
+        "indexHddDegC": 393.3,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2017,
+        "indexHddDegC": 451.8,
+        "payoffGbp": 1036.0000000000002
+      },
+      {
+        "seasonYear": 2018,
+        "indexHddDegC": 381.4,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2019,
+        "indexHddDegC": 449.1,
+        "payoffGbp": 982.0000000000005
+      },
+      {
+        "seasonYear": 2020,
+        "indexHddDegC": 354.9,
+        "payoffGbp": 0.0
+      },
+      {
+        "seasonYear": 2021,
+        "indexHddDegC": 450.1,
+        "payoffGbp": 1002.0000000000005
+      },
+      {
+        "seasonYear": 2022,
+        "indexHddDegC": 415.7,
+        "payoffGbp": 313.9999999999998
+      },
+      {
+        "seasonYear": 2023,
+        "indexHddDegC": 404.3,
+        "payoffGbp": 86.00000000000023
+      }
+    ],
+    "burn": {
+      "expectedPayoffGbp": 460.54545454545456,
+      "stdErrorGbp": 100.85074753434857,
+      "payoffStdDevGbp": 579.343437161256,
+      "minPayoffGbp": 0.0,
+      "maxPayoffGbp": 2267.9999999999995,
+      "meanIndexHddDegC": 413.0636363636363
+    },
+    "normal": {
+      "expectedPayoffGbp": 464.8951566885961,
+      "meanIndexHddDegC": 413.0636363636363,
+      "sdIndexHddDegC": 39.76645742788307,
+      "seasonCount": 33,
+      "indexSkewness": 0.3813370945089462
+    },
+    "detrended": {
+      "targetSeasonYear": 2024,
+      "slopeDegCPerYear": -0.0007204725661449742,
+      "slopeStdErrDegCPerYear": 0.023828150922342337,
+      "slopeTStat": -0.030236192833134484,
+      "slopeSignificant": false,
+      "seasons": [
+        {
+          "seasonYear": 1991,
+          "indexHddDegC": 438.8,
+          "payoffGbp": 776.0000000000002,
+          "seasonMeanTempC": 3.869557861958188,
+          "shiftDegC": -0.02377559468278415
+        },
+        {
+          "seasonYear": 1992,
+          "indexHddDegC": 436.1,
+          "payoffGbp": 722.0000000000005,
+          "seasonMeanTempC": 3.948965387128298,
+          "shiftDegC": -0.023055122116639175
+        },
+        {
+          "seasonYear": 1993,
+          "indexHddDegC": 363.6,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 6.299702602759599,
+          "shiftDegC": -0.0223346495504942
+        },
+        {
+          "seasonYear": 1994,
+          "indexHddDegC": 395.7,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.251716180349064,
+          "shiftDegC": -0.021614176984349226
+        },
+        {
+          "seasonYear": 1995,
+          "indexHddDegC": 412.7,
+          "payoffGbp": 253.99999999999977,
+          "seasonMeanTempC": 4.703187040952645,
+          "shiftDegC": -0.02089370441820425
+        },
+        {
+          "seasonYear": 1996,
+          "indexHddDegC": 419.6,
+          "payoffGbp": 392.00000000000045,
+          "seasonMeanTempC": 4.482512083795387,
+          "shiftDegC": -0.020173231852059277
+        },
+        {
+          "seasonYear": 1997,
+          "indexHddDegC": 486.9,
+          "payoffGbp": 1737.9999999999995,
+          "seasonMeanTempC": 2.30620809526212,
+          "shiftDegC": -0.019452759285914303
+        },
+        {
+          "seasonYear": 1998,
+          "indexHddDegC": 393.3,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.330108550403249,
+          "shiftDegC": -0.018732286719769328
+        },
+        {
+          "seasonYear": 1999,
+          "indexHddDegC": 375.2,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.907884453566051,
+          "shiftDegC": -0.018011814153624354
+        },
+        {
+          "seasonYear": 2000,
+          "indexHddDegC": 416.2,
+          "payoffGbp": 323.9999999999998,
+          "seasonMeanTempC": 4.593786310704407,
+          "shiftDegC": -0.01729134158747938
+        },
+        {
+          "seasonYear": 2001,
+          "indexHddDegC": 448.8,
+          "payoffGbp": 976.0000000000002,
+          "seasonMeanTempC": 3.5368173641003255,
+          "shiftDegC": -0.01657086902133441
+        },
+        {
+          "seasonYear": 2002,
+          "indexHddDegC": 384.8,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.600237412707937,
+          "shiftDegC": -0.015850396455189434
+        },
+        {
+          "seasonYear": 2003,
+          "indexHddDegC": 427.9,
+          "payoffGbp": 557.9999999999995,
+          "seasonMeanTempC": 4.212422078188025,
+          "shiftDegC": -0.015129923889044458
+        },
+        {
+          "seasonYear": 2004,
+          "indexHddDegC": 399.3,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.132522842836465,
+          "shiftDegC": -0.014409451322899485
+        },
+        {
+          "seasonYear": 2005,
+          "indexHddDegC": 382.7,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.663676243290094,
+          "shiftDegC": -0.01368897875675451
+        },
+        {
+          "seasonYear": 2006,
+          "indexHddDegC": 423.8,
+          "payoffGbp": 476.0000000000002,
+          "seasonMeanTempC": 4.349879276430213,
+          "shiftDegC": -0.012968506190609536
+        },
+        {
+          "seasonYear": 2007,
+          "indexHddDegC": 342.2,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 6.9719810253276435,
+          "shiftDegC": -0.012248033624464562
+        },
+        {
+          "seasonYear": 2008,
+          "indexHddDegC": 349.9,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 6.715771881772955,
+          "shiftDegC": -0.011527561058319587
+        },
+        {
+          "seasonYear": 2009,
+          "indexHddDegC": 472.6,
+          "payoffGbp": 1452.0000000000005,
+          "seasonMeanTempC": 2.759771546055971,
+          "shiftDegC": -0.010807088492174613
+        },
+        {
+          "seasonYear": 2010,
+          "indexHddDegC": 513.7,
+          "payoffGbp": 2274.000000000001,
+          "seasonMeanTempC": 1.4264201091230055,
+          "shiftDegC": -0.010086615926029639
+        },
+        {
+          "seasonYear": 2011,
+          "indexHddDegC": 431.2,
+          "payoffGbp": 623.9999999999998,
+          "seasonMeanTempC": 4.096201470451131,
+          "shiftDegC": -0.009366143359884664
+        },
+        {
+          "seasonYear": 2012,
+          "indexHddDegC": 384.8,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.592673318422402,
+          "shiftDegC": -0.00864567079373969
+        },
+        {
+          "seasonYear": 2013,
+          "indexHddDegC": 450.7,
+          "payoffGbp": 1013.9999999999998,
+          "seasonMeanTempC": 3.4621199902028956,
+          "shiftDegC": -0.007925198227594717
+        },
+        {
+          "seasonYear": 2014,
+          "indexHddDegC": 374.8,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.918899288810507,
+          "shiftDegC": -0.0072047256614497426
+        },
+        {
+          "seasonYear": 2015,
+          "indexHddDegC": 414.8,
+          "payoffGbp": 296.0000000000002,
+          "seasonMeanTempC": 4.627314606445335,
+          "shiftDegC": -0.006484253095304768
+        },
+        {
+          "seasonYear": 2016,
+          "indexHddDegC": 393.4,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.310094588898711,
+          "shiftDegC": -0.005763780529159794
+        },
+        {
+          "seasonYear": 2017,
+          "indexHddDegC": 452.1,
+          "payoffGbp": 1042.0000000000005,
+          "seasonMeanTempC": 3.4269567044796094,
+          "shiftDegC": -0.005043307963014819
+        },
+        {
+          "seasonYear": 2018,
+          "indexHddDegC": 381.5,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 5.696367482736918,
+          "shiftDegC": -0.004322835396869845
+        },
+        {
+          "seasonYear": 2019,
+          "indexHddDegC": 449.2,
+          "payoffGbp": 983.9999999999998,
+          "seasonMeanTempC": 3.508445695186515,
+          "shiftDegC": -0.0036023628307248713
+        },
+        {
+          "seasonYear": 2020,
+          "indexHddDegC": 354.9,
+          "payoffGbp": 0.0,
+          "seasonMeanTempC": 6.550675823336715,
+          "shiftDegC": -0.002881890264579897
+        },
+        {
+          "seasonYear": 2021,
+          "indexHddDegC": 450.1,
+          "payoffGbp": 1002.0000000000005,
+          "seasonMeanTempC": 3.480026884576636,
+          "shiftDegC": -0.0021614176984349224
+        },
+        {
+          "seasonYear": 2022,
+          "indexHddDegC": 415.7,
+          "payoffGbp": 313.9999999999998,
+          "seasonMeanTempC": 4.589187649792109,
+          "shiftDegC": -0.0014409451322899484
+        },
+        {
+          "seasonYear": 2023,
+          "indexHddDegC": 404.3,
+          "payoffGbp": 86.00000000000023,
+          "seasonMeanTempC": 4.948745563602593,
+          "shiftDegC": -0.0007204725661449742
+        }
+      ],
+      "burn": {
+        "expectedPayoffGbp": 463.75757575757575,
+        "stdErrorGbp": 101.17217388943128,
+        "payoffStdDevGbp": 581.189890994277,
+        "minPayoffGbp": 0.0,
+        "maxPayoffGbp": 2274.000000000001,
+        "meanIndexHddDegC": 413.37272727272733
+      },
+      "normal": {
+        "expectedPayoffGbp": 468.58822344445485,
+        "meanIndexHddDegC": 413.37272727272733,
+        "sdIndexHddDegC": 39.73956838535801,
+        "seasonCount": 33,
+        "indexSkewness": 0.38061324797442536
+      }
+    },
+    "ou": {
+      "targetSeasonYear": 2024,
+      "paths": 2000,
+      "seed": 42,
+      "accrualDays": 31,
+      "expectedPayoffGbp": 361.762,
+      "stdErrorGbp": 11.49010979014092,
+      "payoffStdDevGbp": 513.8533311938188,
+      "minPayoffGbp": 0.0,
+      "maxPayoffGbp": 2827.9999999999995,
+      "meanIndexHddDegC": 402.6932499999997,
+      "sdIndexHddDegC": 42.19218564737254,
+      "indexQ05HddDegC": 333.29,
+      "indexQ50HddDegC": 402.4,
+      "indexQ95HddDegC": 470.84499999999997,
+      "model": {
+        "fitFirstDay": "1991-01-01",
+        "fitLastDay": "2023-12-31",
+        "dayCount": 12053,
+        "pairCount": 12052,
+        "ar1Phi": 0.7782367719698158,
+        "meanReversionPerDay": 0.25072446695255557,
+        "trendDegCPerYear": 0.03017916890220143,
+        "monthlySigmaC": [
+          1.790010544580423,
+          1.7309429824594027,
+          1.723179606913689,
+          1.678423876118286,
+          1.6216648672550384,
+          1.5746496320665353,
+          1.4567382352058198,
+          1.459231804803415,
+          1.5554336131620077,
+          1.7491323109006254,
+          1.845004115527533,
+          1.8518313926005434
+        ],
+        "residualLag1Autocorrelation": 0.08298355297672505,
+        "yearlyEffect": {
+          "sigmaUC": 0.0,
+          "seasonCount": 33,
+          "observedVarianceC2": 1.7350079333910116,
+          "arImpliedVarianceC2": 1.841530554158318
+        }
+      },
+      "varianceRatio": 1.1272435395240101,
+      "varianceRatioWithinBand": true
+    }
+  }
+}

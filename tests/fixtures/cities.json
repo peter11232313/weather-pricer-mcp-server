@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/cities",
+  "request": null,
+  "status": 200,
+  "body": {
+    "cities": [
+      {
+        "city": "london",
+        "currency": "GBP",
+        "dataAvailable": true,
+        "firstDay": "1991-01-01",
+        "lastDay": "2024-12-31",
+        "dayCount": 12419,
+        "unavailableReason": null
+      }
+    ]
+  }
+}

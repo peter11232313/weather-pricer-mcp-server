@@ -1,0 +1,20 @@
+{
+  "method": "POST",
+  "path": "/price",
+  "request": {
+    "city": "london",
+    "type": "CALL",
+    "firstMonth": "2001-01",
+    "lastMonth": "2001-01",
+    "strikeHddDegC": 400.0,
+    "tickGbpPerDegC": 20.0,
+    "dailyHddDecimals": 1,
+    "firstSeasonYear": 1985,
+    "lastSeasonYear": 1995
+  },
+  "status": 422,
+  "body": {
+    "error": "data_error",
+    "message": "season 1985 (1985-01-01..1985-01-31): missing temperature for 1985-01-01"
+  }
+}

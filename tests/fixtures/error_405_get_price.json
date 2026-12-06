@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/price",
+  "request": null,
+  "status": 405,
+  "body": {
+    "error": "method_not_allowed",
+    "message": "method not allowed for this endpoint"
+  }
+}
