@@ -18,7 +18,10 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-Month = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+"""``YYYY-MM``, as the pricer parses accrual months."""
+
+Month = Annotated[str, Field(pattern=MONTH_PATTERN)]
 """An accrual month, ``YYYY-MM`` (not a date)."""
 
 

@@ -57,7 +57,7 @@ target 2024, OU seed 42): burn £460.55, normal £464.90, detrended burn £463.7
 
 ## Tests
 
-- `pytest -q`: 176 unit tests, no network; the pricer is a fake built from real recorded responses
+- `pytest -q`: 179 unit tests, no network; the pricer is a fake built from real recorded responses
   (`tests/fixtures/`, re-recorded with `scripts/record_fixtures.py`).
 - `PRICER_URL=http://127.0.0.1:8080 pytest -q -m integration`: against a running pricer.
 

@@ -9,7 +9,7 @@ _Last updated: 2026-12-07_
 - **Spec 001 — MCP server**: on branch `feat/001-mcp-server`.
   - Four tools over the pricer (mcp 2.x `MCPServer`), strict schemas, async httpx client, `ToolError`
     messages, unknown-argument rejection, stdio and HTTP.
-  - 176 unit tests (real recorded fixtures; every number checked bit for bit) and 2 integration
+  - 179 unit tests (real recorded fixtures; every number checked bit for bit) and 2 integration
     tests passing against the pricer jar; ruff, mypy strict clean.
 
 ## Next

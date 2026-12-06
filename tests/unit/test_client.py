@@ -252,3 +252,15 @@ async def test_client_missing_required_response_field_raises_response_invalid() 
 
     assert "POST /price" in str(caught.value)
     assert "burn" in str(caught.value)
+
+
+@pytest.mark.anyio
+async def test_client_other_http_error_raises_unavailable_with_reason() -> None:
+    # Code review round 2: any other httpx error (here a decoding error) still names a reason.
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.DecodingError("bad gzip stream", request=request)
+
+    with pytest.raises(PricerUnavailable, match="request failed") as caught:
+        await _client(handler).list_cities()
+
+    assert "GET /cities" in str(caught.value)

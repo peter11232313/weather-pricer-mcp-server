@@ -12,6 +12,7 @@ from pydantic import Field
 from weather_pricer_mcp.client import PricerApi
 from weather_pricer_mcp.errors import InvalidToolArguments
 from weather_pricer_mcp.schemas import (
+    MONTH_PATTERN,
     BacktestOuRequest,
     BacktestRequest,
     BacktestToolResult,
@@ -27,7 +28,6 @@ ContractKind = Annotated[
     Literal["call", "put", "swap"],
     Field(description="call pays above the strike, put below it, swap pays index minus strike."),
 ]
-MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"  # YYYY-MM, as the pricer parses months
 FirstMonth = Annotated[
     str,
     Field(

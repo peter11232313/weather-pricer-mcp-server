@@ -40,9 +40,10 @@ or average them across methods.
     95% band for simulation noise; another seed moves the price by about one standard error, and
     the same seed gives the same result on the same JVM.
   - The fitted parameters are treated as exact, including the temperature trend extrapolated to
-    the target season and σ_U. σ_U is itself uncertain (with about 30 seasons, roughly ±50% at
-    ±1 SE); on London Nov–Mar that alone is worth about ±£60–70, far more than `stdErrorGbp`, and
-    σ_U tends to be estimated low.
+    the target season and σ_U. σ_U is itself uncertain: the observed season variance has a standard error of
+    about √(2/(n−1)) of its value (about 25% with 30 seasons). On London Nov–Mar that puts σ_U at
+    roughly 0.26–0.64 °C around 0.49 °C at ±1 SE, worth about ±£60–70 on the price, far more than
+    `stdErrorGbp`; a small σ_U is relatively even less certain, and σ_U tends to be estimated low.
   - OU starts each path from the long-run distribution, so it does not use days of the season
     already observed.
   - OU uses one trend for all months, fitted on daily temperatures over calendar years; the
