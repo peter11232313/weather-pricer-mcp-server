@@ -79,3 +79,46 @@ def test_prepare_out_refuses_a_non_empty_directory(tmp_path: Path) -> None:
 
     with pytest.raises(EvalConfigError, match="not empty"):
         _prepare_out(tmp_path)
+
+
+def test_progress_writer_appends_one_json_line_per_transcript(tmp_path: Path) -> None:
+    from eval_support import make_transcript
+
+    from weather_pricer_mcp.evals.__main__ import _progress_writer
+
+    raw = tmp_path / "raw-transcripts.jsonl"
+    write = _progress_writer(raw)
+
+    write(make_transcript("q", "a", case_id="c1"))
+    write(make_transcript("q", "b", case_id="c2"))
+
+    lines = raw.read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["case_id"] for line in lines] == ["c1", "c2"]
+
+
+@pytest.mark.anyio
+async def test_grade_and_judge_skips_the_judge_for_runs_that_did_not_answer() -> None:
+    from eval_support import (
+        JUDGE_ID,
+        ScriptedModelClient,
+        make_case,
+        make_transcript,
+        text_response,
+    )
+
+    from weather_pricer_mcp.evals.__main__ import grade_and_judge
+    from weather_pricer_mcp.evals.transcript import Outcome
+
+    cases = [make_case(id="refused"), make_case(id="answered")]
+    transcripts = [
+        make_transcript("q", "", case_id="refused", outcome=Outcome.REFUSED),
+        make_transcript("q", "No numbers.", case_id="answered"),
+    ]
+    client = ScriptedModelClient([text_response('{"score": 5, "reason": "ok"}')])
+
+    results = await grade_and_judge(transcripts, cases, client, "", JUDGE_ID)
+
+    assert len(client.requests) == 1  # only the answered run was judged
+    assert results[0].judge.skipped
+    assert not results[0].passed
+    assert results[1].judge.score == 5

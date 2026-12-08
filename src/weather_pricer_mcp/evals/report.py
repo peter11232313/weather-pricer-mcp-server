@@ -102,6 +102,7 @@ class CaseResult:
             "score": self.judge.score,
             "reason": self.judge.reason,
             "error": self.judge.error,
+            "skipped": self.judge.skipped,
         }
         t = self.transcript
         return {
@@ -126,7 +127,9 @@ class CaseResult:
             detail = f" ({self.transcript.error})" if self.transcript.error else ""
             reasons.append(f"outcome: {self.transcript.outcome.value}{detail}")
         reasons += [f"{g.name}: {'; '.join(g.reasons)}" for g in self.graders if not g.passed]
-        if self.judge.error is not None:
+        if self.judge.skipped:
+            pass  # the outcome above already says why; the judge was not asked
+        elif self.judge.error is not None:
             reasons.append(f"judge: error: {self.judge.error}")
         elif self.judge.score is not None and self.judge.score < PASS_SCORE:
             reasons.append(f"judge: score {self.judge.score}: {self.judge.reason}")
@@ -210,7 +213,7 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
     failures: Counter[str] = Counter()
     for r in results:
         failures.update(g.name for g in r.graders if not g.passed)
-        if r.judge.error is not None or (r.judge.score or 0) < PASS_SCORE:
+        if not r.judge.skipped and (r.judge.error is not None or (r.judge.score or 0) < PASS_SCORE):
             failures["judge"] += 1
     tokens = (
         sum(r.transcript.input_tokens for r in results),
@@ -228,7 +231,7 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
             + tokens[2] * judge_price.input_usd_per_mtok
             + tokens[3] * judge_price.output_usd_per_mtok
         ) / 1_000_000
-    scored = [r for r in results if r.case.human_score is not None]
+    scored = [r for r in results if r.case.human_score is not None and not r.judge.skipped]
     calibration = None
     if scored:
         calibration = Calibration(

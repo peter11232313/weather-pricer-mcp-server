@@ -67,6 +67,8 @@ class JudgeResult:
         input_tokens: Judge input tokens.
         output_tokens: Judge output tokens (thinking included).
         latency_s: Wall time of the judge call.
+        skipped: The judge was not asked (the run had already failed, e.g. a model error); not a
+            judge failure and not part of calibration.
     """
 
     score: int | None
@@ -75,6 +77,12 @@ class JudgeResult:
     input_tokens: int
     output_tokens: int
     latency_s: float
+    skipped: bool = False
+
+    @classmethod
+    def not_judged(cls) -> "JudgeResult":
+        """The result for a run the judge was not asked about."""
+        return cls(None, None, None, 0, 0, 0.0, skipped=True)
 
 
 def _calls_summary(tool_calls: Sequence[ToolCall]) -> str:

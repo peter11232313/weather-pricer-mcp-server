@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from eval_support import JUDGE_ID, MODEL_ID, case_result, load_prices_file, make_meta
+
 from weather_pricer_mcp.evals.errors import EvalConfigError
 from weather_pricer_mcp.evals.report import (
     CaseResult,
@@ -227,3 +228,30 @@ def test_write_run_writes_transcripts_jsonl_and_summary_md_atomically(tmp_path: 
     assert (out / "summary.md").read_text(encoding="utf-8") == render_summary_md(summary)
     leftovers = [p.name for p in out.iterdir() if "tmp" in p.name.lower()]
     assert leftovers == []
+
+
+def _not_judged(case_id: str, human_score: int | None = None) -> CaseResult:
+    from dataclasses import replace
+
+    from weather_pricer_mcp.evals.judge import JudgeResult
+    from weather_pricer_mcp.evals.transcript import Outcome
+
+    base = case_result(case_id, passed=False, human_score=human_score)
+    transcript = base.transcript.model_copy(update={"outcome": Outcome.MODEL_ERROR})
+    return replace(base, transcript=transcript, judge=JudgeResult.not_judged())
+
+
+def test_not_judged_runs_are_not_judge_failures_or_calibration_disagreements(
+    tmp_path: Path,
+) -> None:
+    results = [_not_judged("a", human_score=4), case_result("b", human_score=4, judge_score=4)]
+
+    summary = summarise(results, make_meta(), load_prices_file(tmp_path))
+
+    assert summary.grader_failures.get("judge", 0) == 0
+    assert summary.calibration is not None
+    assert summary.calibration.n == 1
+    assert summary.calibration.within_one == 1
+    (failure,) = summary.failures
+    assert not any(r.startswith("judge") for r in failure[2])
+    assert results[0].to_result_line()["graders"]["judge"]["skipped"] is True

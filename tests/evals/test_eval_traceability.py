@@ -425,3 +425,17 @@ def test_traceability_amount_written_in_pounds_is_currency_not_the_strike() -> N
 
     assert not result.passed
     assert "400 pounds" in _reasons(result)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "It isn't negative: £369.66 by burn.",
+        "It is not a loss: £369.66 by burn.",
+        "No, never a loss: £369.66 by burn.",
+    ],
+)
+def test_traceability_negation_up_to_two_words_before_the_cue_counts(answer: str) -> None:
+    call = tool_call("price_contract", MINIMAL_ARGS, structured=SWAP_RESULT)
+
+    assert not _grade(answer, [call]).passed

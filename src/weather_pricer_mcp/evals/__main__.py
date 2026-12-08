@@ -38,7 +38,10 @@ from weather_pricer_mcp.evals.transcript import Outcome, Transcript
 from weather_pricer_mcp.server import build_server
 
 RAW_TRANSCRIPTS = "raw-transcripts.jsonl"
-"""Written as each run finishes, before grading, so a crash or Ctrl-C keeps the paid work."""
+"""Written as each run finishes, before grading, so a crash or Ctrl-C keeps the paid work.
+
+A recovery journal, appended without atomic writes: a reader should tolerate a truncated last
+line."""
 
 DEFAULT_MODEL = "anthropic.claude-sonnet-5-5"
 DEFAULT_JUDGE = "anthropic.claude-opus-5-5"
@@ -99,9 +102,14 @@ async def _check_pricer_and_read_methods(settings: Settings) -> str:
         EvalConfigError: The pricer is not reachable or answers with an error.
     """
     # Raised after the client closes: inside it, the MCP task group would wrap the error.
-    async with Client(build_server(HttpPricerClient(settings))) as mcp:
-        cities = await mcp.call_tool("list_cities", {})
-        result = await mcp.call_tool("describe_methods", {})
+    try:
+        async with Client(build_server(HttpPricerClient(settings))) as mcp:
+            cities = await mcp.call_tool("list_cities", {})
+            result = await mcp.call_tool("describe_methods", {})
+    except Exception as e:  # noqa: BLE001 - any failure here means the run cannot start
+        raise EvalConfigError(
+            f"pricer check failed at PRICER_URL={settings.pricer_url}: {e}"
+        ) from e
     if cities.is_error:
         text = " ".join(c.text for c in cities.content if isinstance(c, TextContent))
         raise EvalConfigError(f"pricer not usable at PRICER_URL={settings.pricer_url}: {text}")
@@ -143,6 +151,49 @@ def _prepare_out(out: Path) -> None:
         raise EvalConfigError(f"output directory {out} is not empty; choose another --out")
 
 
+async def grade_and_judge(
+    transcripts: Sequence[Transcript],
+    cases: Sequence[Case],
+    client: ModelClient,
+    methods_text: str,
+    judge_id: str,
+) -> list[CaseResult]:
+    """Grades every transcript and asks the judge about the answered ones.
+
+    Runs that did not end with an answer have already failed; judging them would only spend
+    tokens, so they get `JudgeResult.not_judged`.
+
+    Args:
+        transcripts: The runs.
+        cases: The cases they came from.
+        client: The model client for the judge.
+        methods_text: The ``describe_methods`` text.
+        judge_id: The judge model id.
+
+    Returns:
+        One result per transcript, in order.
+    """
+    by_id = {c.id: c for c in cases}
+    results: list[CaseResult] = []
+    for transcript in transcripts:
+        case = by_id[transcript.case_id]
+        graders = grade_all(case, transcript, methods_text=methods_text)
+        if transcript.outcome != Outcome.ANSWERED:
+            verdict = JudgeResult.not_judged()
+        else:
+            verdict = await judge(
+                client,
+                case=case,
+                answer=transcript.final_answer,
+                methods_text=methods_text,
+                judge_id=judge_id,
+                tool_calls=transcript.tool_calls,
+            )
+        passed = case_passed(case, transcript, graders, verdict)
+        results.append(CaseResult(case, transcript, graders, verdict, passed))
+    return results
+
+
 async def _run(
     args: argparse.Namespace,
     cases: list[Case],
@@ -169,27 +220,8 @@ async def _run(
         max_tool_calls=args.max_tool_calls,
         on_transcript=_progress_writer(out / RAW_TRANSCRIPTS),
     )
-    by_id = {c.id: c for c in cases}
-    results: list[CaseResult] = []
     print(f"judging with {args.judge}", file=sys.stderr)
-    for transcript in transcripts:
-        case = by_id[transcript.case_id]
-        graders = grade_all(case, transcript, methods_text=methods)
-        if transcript.outcome != Outcome.ANSWERED:
-            # Already failed; judging an empty or cut-off answer only spends tokens.
-            reason = f"not judged: outcome {transcript.outcome.value}"
-            verdict = JudgeResult(None, None, reason, 0, 0, 0.0)
-        else:
-            verdict = await judge(
-                client,
-                case=case,
-                answer=transcript.final_answer,
-                methods_text=methods,
-                judge_id=args.judge,
-                tool_calls=transcript.tool_calls,
-            )
-        passed = case_passed(case, transcript, graders, verdict)
-        results.append(CaseResult(case, transcript, graders, verdict, passed))
+    results = await grade_and_judge(transcripts, cases, client, methods, args.judge)
     meta = RunMeta(
         model_id=args.model,
         judge_id=args.judge,

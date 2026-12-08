@@ -162,3 +162,16 @@ def test_extract_numbers_word_starting_like_a_currency_is_not_one() -> None:
     (token,) = extract_numbers("400 poundsterling")
 
     assert not token.currency
+
+
+@pytest.mark.parametrize("text", ["400 Pounds", "400 POUNDS", "400 gbp"])
+def test_extract_numbers_currency_suffix_is_case_insensitive(text: str) -> None:
+    (token,) = extract_numbers(text)
+
+    assert token.currency
+
+
+def test_extract_numbers_pound_days_is_not_currency() -> None:
+    (token,) = extract_numbers("5 pound-days")
+
+    assert not token.currency

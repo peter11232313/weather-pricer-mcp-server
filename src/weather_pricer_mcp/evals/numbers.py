@@ -24,7 +24,7 @@ _CURRENCY = r"(?:£|GBP\s?|\$|€)"
 _NUMBER = r"\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?"
 _TOKEN = re.compile(
     rf"(?<![A-Za-z0-9_])(?P<c1>{_CURRENCY})?(?P<sign>[-−])?(?P<c2>{_CURRENCY})?"
-    rf"(?P<num>{_NUMBER})(?P<pct>\s?%)?(?P<c3>\s?(?:GBP|pounds?|quid)(?![A-Za-z]))?"
+    rf"(?P<num>{_NUMBER})(?P<pct>\s?%)?(?P<c3>\s?(?i:gbp|pounds?|quid)(?![A-Za-z-]))?"
 )
 _DATE = re.compile(r"(?<!\d)(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?:-\d\d)?(?!\d)")
 _SIGN_ALLOWED_AFTER = set(" \t\n\r(£± ")
@@ -180,12 +180,14 @@ COUNT_WORDS = frozenset(
 NEGATIVE_CUES = frozenset(
     "negative minus loss losses lose loses losing deficit debit outflow".split()
 )
-NEGATIONS = frozenset("not never no non".split())
-"""A cue right after one of these ("not negative") does not count."""
 """Unambiguous words that make a nearby unsigned £ amount negative ("a loss of £370").
 
 Words like "pays" or "below" are left out: they also appear in correct sentences about a positive
 payoff ("the long pays out when the index is above the strike")."""
+
+NEGATIONS = frozenset("not never no non t".split())
+"""A cue with one of these up to 2 words before it ("not negative", "not a loss", "isn't
+negative", where "isn't" splits into "isn" and "t") does not count."""
 
 
 def is_small_count(token: NumberToken, text: str) -> bool:
@@ -225,7 +227,7 @@ def has_negative_cue(token: NumberToken, text: str) -> bool:
     words_before = re.findall(r"[A-Za-z]+", text[left:start].lower())
     n = len(words_before)
     for i in range(max(0, n - 3), n):
-        negated = i > 0 and words_before[i - 1] in NEGATIONS
+        negated = any(w in NEGATIONS for w in words_before[max(0, i - 2) : i])
         if words_before[i] in NEGATIVE_CUES and not negated:
             return True
     after = re.findall(r"[A-Za-z]+", text[end:right].lower())[:1]
