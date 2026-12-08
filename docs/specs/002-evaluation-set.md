@@ -159,7 +159,7 @@ Out:
   - the runner executes the MCP tool calls;
   - it stops at 8 tool calls;
   - it writes one transcript line per case and a `summary.md` with per-category pass rates.
-- [ ] **Live baseline, recorded:**
+- [ ] **Live baseline, recorded** (deferred to the paid phase by amendment A):
   - the owner runs the set with `--repeats 3` on Bedrock (Sonnet 5.5 under test, Opus 5.5
     judging) against the pricer jar;
   - `summary.md` is committed under `evals/reports/` with the pass rate and its spread, cost and
@@ -187,13 +187,75 @@ Out:
   AWS profile, not in the repository.
 - Model access enabled in the Bedrock console, for Sonnet 5.5 and Opus 5.5, in the chosen region.
   Recommended region: whichever nearby one offers both models (to be checked in the console).
-- An AWS budget alert, e.g. US$20 a month. One baseline (40 cases × 3 repeats, plus judging) is
-  expected to cost a few US dollars; the first run's report gives the real figure.
+- An AWS budget alert, e.g. US$20 a month. One baseline (42 cases × 3 repeats, plus judging) is
+  estimated at about US$10 (US$5–20), at prices assumed equal to Anthropic's list prices; the
+  first run's report gives the real figure.
 
 Everything except the live baseline is built and tested offline, so the AWS setup can happen in
 parallel.
 
 ## Open questions
-None blocking. To confirm during implementation:
-- the exact install extra for the SDK's Bedrock client;
-- whether both models are offered in the owner's chosen region.
+None blocking. Settled during implementation: the install extra is `anthropic[bedrock]`
+(DEVELOPMENT-LOG 3.7). Still to confirm in the paid phase: whether both models are offered in the
+owner's chosen region.
+
+## Amendment A — free first: merge without spending (draft, 2026-12-08)
+
+### Why
+The owner wants no spending until one short paid phase at the end of the roadmap (new order:
+spec 002 offline, local Ollama backend, agent, observability, cloud as code, then the paid
+phase). Two things in this spec need Bedrock and today block the merge: the live baseline, and
+the calibration test, which waits for owner scores on the cases. Calibration also has a design
+flaw (DEVELOPMENT-LOG 3.10): `human_score` sits on the case, but the judge scores one specific
+answer, and answers vary from run to run.
+
+### Changes
+1. **Calibration on fixed answers.** `human_score` leaves the case model. A new file
+   `evals/calibration.jsonl` holds fixed answers, one per line:
+   `{"id", "case_id", "answer", "human_score", "note"}`.
+   - `human_score` is 1–5, or `null` until the owner scores it;
+   - `note` is optional (why the answer is good or bad).
+2. **Ten draft answers now, written by Claude.** They span at least 4 categories and mix
+   quality on purpose: some good, some flawed (a missing caveat, an averaged price, a wrong
+   sign), some wrong. Answers to cases that need tool results quote the recorded pricer
+   responses. The owner scores them at any time, with no model call. A mix of good and bad
+   answers is what makes calibration informative.
+3. **A new command:** `python -m weather_pricer_mcp.evals calibrate [--calibration ...]
+   [--judge ...]`.
+   - It asks the judge to score each fixed answer: the same prompt and schema as in a run, with
+     no tool calls shown.
+   - It compares the judge with the owner: within ±1, exact, and the "not trusted" rule (more
+     than 20% outside ±1).
+   - It writes `calibration.md` to its own results folder, listing each disagreement.
+   - Judge errors count as disagreements. Unscored entries stop the command before any model
+     call, naming their ids.
+   - The run summary no longer has a calibration section; it points to the latest
+     `calibrate` output instead.
+4. **The live baseline moves to the paid phase.** The "Live baseline, recorded" criterion stays
+   in this spec but is marked deferred: it is no longer needed to merge. It is done in the paid
+   phase, with the calibrate run first.
+5. **Docs.**
+   - The README Evaluation section gains the calibrate command, and the roadmap lists the new
+     order.
+   - PROGRESS and DEVELOPMENT-LOG are updated.
+   - The cost estimate stays at about US$10 per baseline; a calibrate run with 10 Opus calls
+     is about US$0.50.
+
+### Acceptance criteria (amendment A)
+- [ ] **Calibration file.** Loads into a model. An unknown field, an unknown `case_id`, a score
+  outside 1–5, a duplicate `id` or an empty answer is rejected, naming the line and id.
+- [ ] **Real calibration file.** `evals/calibration.jsonl` has at least 10 entries across at
+  least 4 categories, and every `case_id` exists in `evals/cases.jsonl`. Scores may be `null`
+  until the owner writes them; the test does not require them.
+- [ ] **Calibrate, offline.** With a fake `ModelClient`, `calibrate` judges each scored entry with
+  no sampling parameters and writes `calibration.md`. Known answers:
+  - judge scores 4,4,…,2,2 against owner scores of 4 give within ±1 8/10 and no banner;
+  - 3 disagreements give 7/10 and the "not trusted" banner;
+  - a malformed judge reply counts as a disagreement and is listed;
+  - an unscored entry stops the command before any model call, naming its id.
+- [ ] **Case model.** `human_score` is gone; a case containing it is rejected as an unknown field.
+  The old test that needed 10 `human_score` cases is replaced by the two calibration-file tests.
+  This is a deliberate change to an existing test, approved with this amendment.
+- [ ] ruff, mypy strict and pytest green with no network: **the merge gate.** README, CHANGELOG,
+  PROGRESS and DEVELOPMENT-LOG updated.
+- Deferred to the paid phase: the live baseline, and a calibrate run on the owner's scores.
