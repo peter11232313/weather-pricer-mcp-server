@@ -14,6 +14,9 @@ build/
 .env.*
 *.parquet
 
+# Eval runs (spec 002): transcripts may be large; chosen summaries go in evals/reports/
+evals/results/
+
 # IDE / OS
 .idea/
 .vscode/

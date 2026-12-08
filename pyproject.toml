@@ -19,6 +19,12 @@ dev = [
     "ruff>=0.8",     # lint and format
     "mypy>=1.13",    # strict type checking
 ]
+evals = [
+    # Spec 002: the live eval runner and judge call Claude on Amazon Bedrock through the official
+    # SDK (AsyncAnthropicBedrockMantle); [bedrock] adds boto3/botocore for SigV4 credentials.
+    # Optional, so the MCP server itself never needs it.
+    "anthropic[bedrock]>=2.18,<3",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]

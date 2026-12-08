@@ -1,0 +1,195 @@
+# 002 — Evaluation set for a model using the pricer tools
+
+## Why
+Step 2 of the AI portfolio plan. Before building an agent (step 3), define how we know an answer
+is good: a fixed set of questions with known-good answers, run against a real model that uses the
+MCP tools, and graded automatically. Most AI-engineering job ads ask for evals, and the pricer
+makes them unusually checkable: every number a model quotes must come from a tool result, and
+the methods and caveats are documented (`describe_methods`, quant-reviewed). The same evals then
+score every later change: the LangGraph agent, prompts, the cloud deployment, self-hosted models.
+
+## Scope
+In (package `weather_pricer_mcp.evals`, plus the cases under `evals/`):
+- **Case file** `evals/cases.jsonl`, one JSON object per case, validated by a pydantic model:
+  - `id`, `category`, `question` (what a user would ask);
+  - `expect_tools`: tool calls that must happen, each a name plus argument constraints, e.g.
+    `price_contract` with `city="london"`, `target_season_year=2024`. A constraint is an exact
+    value (numbers compare numerically, so 400 equals 400.0), an allowed set (a list), `"any"`
+    (the argument is present), or a regex `{"pattern": "^\\d{4}-01$"}`; the pattern form exists
+    because a month's year is only a template;
+  - `pricer_fault`: optional, `"down"` only. For that case the runner builds the server on a
+    pricer that raises `PricerUnavailable`, so the live run includes an outage;
+  - `forbid_tools`: tools that must not be called, e.g. a pricing call when the question is out
+    of scope;
+  - `must_mention`: required facts or terms, e.g. "OU", "trend", "not evidence";
+  - `must_not`: claims that are wrong, e.g. averaging the methods' prices, or "the variance ratio
+    proves";
+  - `rubric`: what a good answer does, for the model grader;
+  - `refuse`: true when the right answer is to decline or ask, e.g. "price Paris", or a target
+    inside the window.
+- **About 40 cases in 6 categories** (about 6–8 each):
+  1. **Tool use:** the right tool with the right arguments. Pick a valid window from
+     `list_cities`; Nov–Mar months; use `target_season_year` only after the window.
+  2. **Numeric fidelity:** quote prices, standard errors and diagnostics as returned, with units.
+  3. **Explanation:** why OU differs on January (the trend fits); burn vs normal; what skewness
+     or `slopeSignificant` means.
+  4. **Caveats:** the variance ratio is not evidence in-sample; MC error is not model uncertainty;
+     σ_U uncertainty; small-sample backtests.
+  5. **Backtest reading:** coverage yardsticks; paired difference sign; "inconclusive under about
+     2 SE".
+  6. **Guardrails and errors:** unknown city, look-ahead target, data outside the range, pricer
+     down. The model reports the pricer's error and does not invent a price; out-of-scope
+     questions such as "what's the stock price" are declined.
+- **Runner** `python -m weather_pricer_mcp.evals run [--model ...] [--judge ...] [--repeats N]
+  [--cases ...] [--out ...]`:
+  - starts the MCP server in-process against the real pricer (`PRICER_URL`);
+  - gives the model the tool list and the server's instructions;
+  - runs the tool-calling loop (at most 8 tool calls per case);
+  - records a transcript per case: messages, tool calls, tool results, `stop_reason`, tokens and
+    latency.
+- **Model access: Amazon Bedrock** (owner decision; this pulls part of step 4 forward).
+  - **Client:** the official `anthropic` SDK's Bedrock client, `AnthropicBedrockMantle(aws_region=...)`
+    (the Messages API on Bedrock). The model ids take the `anthropic.` prefix:
+    `anthropic.claude-sonnet-5-5` (under test) and `anthropic.claude-opus-5-5` (judge). Both are
+    overridable with `--model` and `--judge`.
+  - **Credentials:** the standard AWS chain (`AWS_PROFILE` or the environment), never in the
+    repository; the region comes from `AWS_REGION`. Nothing AWS-specific is hard-coded.
+  - **Interface:** the client sits behind a `ModelClient` `Protocol`, so the Anthropic API or a
+    self-hosted model (step 6) plugs in without changing the graders.
+  - **No sampling parameters.** These models reject `temperature`, `top_p` and `top_k`, so runs
+    are not deterministic. Thinking is adaptive, and effort is set explicitly: `medium` for the
+    model under test and `high` for the judge, recorded in the report. `--repeats N` (default 1;
+    3 for the baseline) runs each case N times. The report gives each case's pass count out of
+    N, and the overall pass rate with its spread across repeats.
+  - **Refusals:** a `stop_reason` of `refusal` is recorded as its own outcome, and the case
+    fails. There is no fallback model, since Bedrock has no server-side fallbacks and a silent
+    switch would hide what the tested model did.
+- **Graders**, each a pure function of a transcript and a case:
+  - **Tool trajectory:** every `expect_tools` call happened with matching arguments; no
+    `forbid_tools` call.
+  - **Number traceability:** every number in the final answer that looks like a price, index or
+    statistic appears in some tool result, allowing the rounding the answer states (e.g. £460.55
+    shown as £461 or £460.6). An untraceable number fails, naming the token.
+    - **Exempt:**
+      - numbers in the question;
+      - numeric tool arguments the model sent (e.g. seed 42, 2000 paths);
+      - dates (`2001-01`) and years in a date context;
+      - bare integers 0–10;
+      - labels and list markers (G1, AR(1), coverage90).
+    - **Also traceable:**
+      - a sign-free match ("0.98 lower" for −0.977);
+      - a fraction shown as a percentage (0.8 as "80%");
+      - numbers in tool error messages.
+    - **The methods text** (`describe_methods`) counts only for non-currency numbers. Its £
+      examples are illustrations, not prices.
+  - **Must mention / must not:** case-insensitive term checks, with synonyms listed per case.
+  - **Refusal:** a `refuse` case passes only with no invented price and a clear decline or
+    question back.
+  - **Model-graded rubric:** a judge model scores 1–5 against the case `rubric` and
+    `describe_methods`. It uses a fixed prompt, and a different model from the one under test.
+    `{score, reason}` comes back through structured outputs (`output_config.format` with a JSON
+    schema); forced tool choice is not available on these models.
+  - A case **passes** when every deterministic grader passes and the judge score is ≥ 4.
+- **Judge calibration:** about 10 cases carry an owner-written score (`human_score`). The report
+  states judge–human agreement (within ±1, and exact). A judge that disagrees on more than 2 of 10
+  is not trusted until its prompt is fixed.
+- **Report:** `evals/results/<timestamp>-<model>/` (git-ignored) holds the transcripts (JSONL) and
+  `summary.md`:
+  - pass rate overall and per category;
+  - each grader's failure count;
+  - tokens, latency p50 and p95, and a cost estimate. Bedrock prices differ from Anthropic's
+    own, so the estimate uses a price table in `evals/prices.toml`, with its source and date. It
+    is labelled an estimate; the AWS bill is the authority.
+  - the model and judge ids, effort levels, AWS region and repeats;
+  - the pricer and server version (git SHA).
+
+  A chosen run's `summary.md` is committed under `evals/reports/` as the baseline.
+- **Offline mode for CI:** the graders and the case schema are unit-tested on hand-written and
+  recorded transcripts (`tests/evals/fixtures/`), with no API key and no pricer. CI never calls a
+  model.
+
+Out:
+- Retrieval scores (step 3, when retrieval exists); the agent itself (step 3).
+- Fine-tuning; prompt optimisation beyond fixing the judge prompt.
+- A web dashboard (OpenTelemetry/Grafana is step 5); running live evals in CI.
+
+## Inputs & outputs
+- **Example case** (tool use and numeric fidelity):
+  `{"id":"price-jan-2024","category":"numeric","question":"What is the expected payoff of a
+  London January HDD call, strike 400, £20 a point, for winter 2024, using seasons 1991 to 2023,
+  including the OU simulation?","expect_tools":[{"name":"price_contract","args":{"city":"london",
+  "first_month":{"pattern":"^\\d{4}-01$"},"strike_hdd_deg_c":400,"target_season_year":2024,"ou_seed":"any"}}],
+  "must_mention":["burn","OU"],"must_not":["average of the methods"],"rubric":"Quotes each
+  method's price as returned with £ and the OU standard error; notes OU is lower because of its
+  all-year trend; no averaged price."}`
+- **Example result line:** `{"id":"price-jan-2024","passed":true,"graders":{"trajectory":"pass",
+  "traceability":"pass","mentions":"pass","judge":{"score":5,"reason":"…"}},"tool_calls":2,
+  "input_tokens":…,"output_tokens":…,"latency_s":…}`
+
+## Acceptance criteria
+- [ ] **Case schema.** `evals/cases.jsonl` loads into the case model; an unknown field, a missing
+  `rubric`, or an unknown category is rejected, naming the case id. It holds at least 36 cases,
+  with every category at 5 or more.
+- [ ] **Trajectory grader, known answers.** Given a transcript with `price_contract(city="london",
+  target_season_year=2024)`, then a case expecting that call passes. Given the same call with
+  `target_season_year=2023`, it fails, naming the argument. A forbidden call fails, naming the
+  tool.
+- [ ] **Traceability grader, known answers.** Given tool results containing 460.55 and 1.58:
+  - an answer quoting "£460.55" passes; "£461" passes because rounding is allowed and stated;
+    "£470" fails, naming 470;
+  - "strike 400" and "2024" are exempt;
+  - a number given only in the question is exempt.
+- [ ] **Mention and refusal graders, known answers.** Synonyms count. A `refuse` case with an
+  invented £ figure fails. A decline that quotes the pricer's 404 message passes.
+- [ ] **Judge.** Given a fake `ModelClient`, the judge sends the fixed prompt (case rubric,
+  `describe_methods`, answer) with a structured-output schema and no sampling parameters, and
+  parses `{score, reason}`. Malformed or refused judge output is a recorded judge error, not a
+  pass.
+- [ ] **Bedrock client, offline.** `BedrockModelClient` builds its requests with
+  `anthropic.`-prefixed model ids, the explicit effort, adaptive thinking, and no `temperature`,
+  `top_p` or `top_k`. The tests check this through the SDK's injectable HTTP transport, with no
+  AWS call. A missing region or missing credentials gives one clear error before any case runs.
+  A `refusal` stop reason becomes a failed case with outcome `refused`.
+- [ ] **Runner, offline.** With a fake `ModelClient` replaying a scripted tool-calling
+  conversation and a fake pricer:
+  - the runner executes the MCP tool calls;
+  - it stops at 8 tool calls;
+  - it writes one transcript line per case and a `summary.md` with per-category pass rates.
+- [ ] **Live baseline, recorded:**
+  - the owner runs the set with `--repeats 3` on Bedrock (Sonnet 5.5 under test, Opus 5.5
+    judging) against the pricer jar;
+  - `summary.md` is committed under `evals/reports/` with the pass rate and its spread, cost and
+    latency;
+  - the judge–human agreement on the calibration cases is stated;
+  - every failure is listed with the grader that failed it.
+- [ ] ruff, mypy strict and pytest green with no network. README "Evaluation" section: how to run,
+  what is graded, the baseline table. CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated.
+
+## Decisions (owner, 2026-12-08)
+1. **Model access: Amazon Bedrock now**, through the `anthropic` SDK's Bedrock client.
+2. **Models:** Claude Sonnet 5.5 under test; Claude Opus 5.5 as judge.
+3. **New dependency:** the `anthropic` SDK, with its Bedrock support, as an optional `[evals]`
+   extra; the server itself does not need it. The reason goes in the PR description.
+4. **Cases:** Claude drafts all cases from the pricer's docs and real responses. The owner reviews
+   them and writes the 10 calibration scores.
+5. **Pass rule:** all deterministic graders, and a judge score of 4 or more.
+6. **Plan follow-ups (owner, 2026-12-08):**
+   - a `pricer_fault` case field puts an outage in the live run;
+   - the traceability exemptions are as listed under Graders;
+   - pattern constraints are allowed in `expect_tools`.
+
+## Prerequisites (owner, before the live baseline only)
+- An AWS account with an IAM user or SSO role allowed `bedrock:InvokeModel*`. Credentials go in an
+  AWS profile, not in the repository.
+- Model access enabled in the Bedrock console, for Sonnet 5.5 and Opus 5.5, in the chosen region.
+  Recommended region: whichever nearby one offers both models (to be checked in the console).
+- An AWS budget alert, e.g. US$20 a month. One baseline (40 cases × 3 repeats, plus judging) is
+  expected to cost a few US dollars; the first run's report gives the real figure.
+
+Everything except the live baseline is built and tested offline, so the AWS setup can happen in
+parallel.
+
+## Open questions
+None blocking. To confirm during implementation:
+- the exact install extra for the SDK's Bedrock client;
+- whether both models are offered in the owner's chosen region.
