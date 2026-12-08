@@ -192,7 +192,6 @@ def test_load_calibration_invalid_entry_raises_naming_file_line_and_id(
     line: str, names: list[str], tmp_path: Path
 ) -> None:
     from weather_pricer_mcp.evals.calibration import load_calibration
-
     from weather_pricer_mcp.evals.errors import CalibrationFileError
 
     path = _write(tmp_path / "calibration.jsonl", [_entry(id="good"), line])
@@ -209,7 +208,6 @@ def test_load_calibration_invalid_entry_raises_naming_file_line_and_id(
 
 def test_load_calibration_bad_json_raises_naming_the_line(tmp_path: Path) -> None:
     from weather_pricer_mcp.evals.calibration import load_calibration
-
     from weather_pricer_mcp.evals.errors import CalibrationFileError
 
     path = _write(tmp_path / "calibration.jsonl", [_entry(id="a"), "{not json"])
@@ -220,7 +218,6 @@ def test_load_calibration_bad_json_raises_naming_the_line(tmp_path: Path) -> Non
 
 def test_load_calibration_missing_file_raises_naming_the_path(tmp_path: Path) -> None:
     from weather_pricer_mcp.evals.calibration import load_calibration
-
     from weather_pricer_mcp.evals.errors import CalibrationFileError
 
     with pytest.raises(CalibrationFileError, match="nope.jsonl"):
@@ -306,7 +303,6 @@ def test_calibration_file_good_draft_passes_traceability_against_its_fixture(
     entry_id: str,
 ) -> None:
     from weather_pricer_mcp.evals.calibration import load_calibration
-
     from weather_pricer_mcp.tools import read_methods_text
 
     cases = {c.id: c for c in load_cases(CASES_FILE)}
