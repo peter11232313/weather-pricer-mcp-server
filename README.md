@@ -89,10 +89,20 @@ python -m weather_pricer_mcp.evals run --repeats 3 --pricer-version <pricer git 
 Before any model call the run checks the AWS region and credentials, that the pricer answers,
 and that the output folder is new. Each run is saved to `raw-transcripts.jsonl` as it finishes,
 so a crash keeps the paid work. Results go to `evals/results/<time>-<model>/` (git-ignored):
-`transcripts.jsonl` and
-`summary.md` (pass rates per category and case, failures by grader, tokens, latency p50/p95, a
-cost estimate from `evals/prices.toml`, judge-human agreement). Chosen baselines are committed
-under `evals/reports/`. CI never calls a model.
+`transcripts.jsonl` and `summary.md` (pass rates per category and case, failures by grader,
+tokens, latency p50/p95, a cost estimate from `evals/prices.toml`). Chosen baselines are
+committed under `evals/reports/`. CI never calls a model.
+
+**Judge calibration.** `evals/calibration.jsonl` holds 10 fixed answers to cases (good, flawed
+and wrong on purpose), each with the owner's 1-5 score (`human_score`, `null` until scored). Score
+them by hand, then:
+```bash
+python -m weather_pricer_mcp.evals calibrate        # no pricer needed; about US$0.50
+```
+The judge scores the same answers, and `calibration.md` reports agreement (within ±1 and exact)
+and lists every disagreement. A judge more than one point off on more than 20% of the answers is
+**not trusted** until its prompt is fixed. The command refuses to call any model while an answer
+is unscored.
 
 Known limits of the deterministic checks (the judge does not check numbers either):
 - A number is traced to *some* tool value, not to the right field: quoting the burn standard
@@ -101,16 +111,22 @@ Known limits of the deterministic checks (the judge does not check numbers eithe
   returned 0.875.
 - Mention checks match words, not meaning; negative-sign cues are a short word list.
 
-Baseline: _not yet run._
+Baseline: _not yet run_ (deferred to the paid phase; a full baseline is estimated at about US$10).
 
 ## Roadmap
+Free first: everything is built and tested at no cost, and the paid runs happen together at the
+end.
 1. **MCP server** over `/cities`, `/price`, `/backtest` (spec 001).
-2. **Evaluation set** (spec 002): graded questions on Bedrock; retrieval scores come with step 3.
-3. **Agent and retrieval**: LangGraph agent, LlamaIndex retrieval over specs and decisions; a Dify
-   version alongside.
-4. **Cloud**: container, Terraform, AWS (ECS and Bedrock).
-5. **Observability**: OpenTelemetry traces and Grafana dashboards (latency, tokens, cost).
-6. **Self-hosted models**: Ollama or vLLM as a second backend, compared on the same evals.
+2. **Evaluation set** (spec 002): graded questions, a Bedrock runner and judge calibration, all
+   tested offline.
+3. **Local model backend**: Ollama as a second model client, so evals run end to end for free.
+4. **Agent and retrieval**: LangGraph agent, LlamaIndex retrieval over specs and decisions; a Dify
+   version alongside, developed against the local model.
+5. **Observability**: OpenTelemetry traces and Grafana dashboards (latency, tokens, cost), run
+   locally.
+6. **Cloud as code**: container, Terraform for AWS (ECS and Bedrock), validated and planned only.
+7. **Paid phase**: Bedrock calibration and baselines (plain model and agent), then a short
+   deployment, recorded and destroyed. About US$25-40 in total.
 
 ## Development
 ```bash

@@ -93,9 +93,9 @@ In (package `weather_pricer_mcp.evals`, plus the cases under `evals/`):
     `{score, reason}` comes back through structured outputs (`output_config.format` with a JSON
     schema); forced tool choice is not available on these models.
   - A case **passes** when every deterministic grader passes and the judge score is ≥ 4.
-- **Judge calibration:** about 10 cases carry an owner-written score (`human_score`). The report
-  states judge–human agreement (within ±1, and exact). A judge that disagrees on more than 2 of 10
-  is not trusted until its prompt is fixed.
+- **Judge calibration:** replaced by amendment A (fixed answers in `evals/calibration.jsonl`,
+  scored by the owner, and a `calibrate` command). The trust rule is unchanged: a judge that
+  disagrees by more than one point on more than 2 of 10 is not trusted until its prompt is fixed.
 - **Report:** `evals/results/<timestamp>-<model>/` (git-ignored) holds the transcripts (JSONL) and
   `summary.md`:
   - pass rate overall and per category;
@@ -199,7 +199,7 @@ None blocking. Settled during implementation: the install extra is `anthropic[be
 (DEVELOPMENT-LOG 3.7). Still to confirm in the paid phase: whether both models are offered in the
 owner's chosen region.
 
-## Amendment A — free first: merge without spending (draft, 2026-12-08)
+## Amendment A — free first: merge without spending (approved by the owner, 2026-12-08)
 
 ### Why
 The owner wants no spending until one short paid phase at the end of the roadmap (new order:
@@ -212,7 +212,9 @@ answer, and answers vary from run to run.
 ### Changes
 1. **Calibration on fixed answers.** `human_score` leaves the case model. A new file
    `evals/calibration.jsonl` holds fixed answers, one per line:
-   `{"id", "case_id", "answer", "human_score", "note"}`.
+   `{"id", "case_id", "answer", "human_score", "note", "tool_calls"}`. `tool_calls` is
+   optional: the calls the answer made (name, arguments, any error text), shown to the judge as in
+   a run.
    - `human_score` is 1–5, or `null` until the owner scores it;
    - `note` is optional (why the answer is good or bad).
 2. **Ten draft answers now, written by Claude.** They span at least 4 categories and mix
@@ -223,7 +225,7 @@ answer, and answers vary from run to run.
 3. **A new command:** `python -m weather_pricer_mcp.evals calibrate [--calibration ...]
    [--judge ...]`.
    - It asks the judge to score each fixed answer: the same prompt and schema as in a run, with
-     no tool calls shown.
+     the entry's tool calls shown as in a run (never their results).
    - It compares the judge with the owner: within ±1, exact, and the "not trusted" rule (more
      than 20% outside ±1).
    - It writes `calibration.md` to its own results folder, listing each disagreement.
@@ -242,18 +244,18 @@ answer, and answers vary from run to run.
      is about US$0.50.
 
 ### Acceptance criteria (amendment A)
-- [ ] **Calibration file.** Loads into a model. An unknown field, an unknown `case_id`, a score
+- [x] **Calibration file.** Loads into a model. An unknown field, an unknown `case_id`, a score
   outside 1–5, a duplicate `id` or an empty answer is rejected, naming the line and id.
-- [ ] **Real calibration file.** `evals/calibration.jsonl` has at least 10 entries across at
+- [x] **Real calibration file.** `evals/calibration.jsonl` has at least 10 entries across at
   least 4 categories, and every `case_id` exists in `evals/cases.jsonl`. Scores may be `null`
   until the owner writes them; the test does not require them.
-- [ ] **Calibrate, offline.** With a fake `ModelClient`, `calibrate` judges each scored entry with
+- [x] **Calibrate, offline.** With a fake `ModelClient`, `calibrate` judges each scored entry with
   no sampling parameters and writes `calibration.md`. Known answers:
   - judge scores 4,4,…,2,2 against owner scores of 4 give within ±1 8/10 and no banner;
   - 3 disagreements give 7/10 and the "not trusted" banner;
   - a malformed judge reply counts as a disagreement and is listed;
   - an unscored entry stops the command before any model call, naming its id.
-- [ ] **Case model.** `human_score` is gone; a case containing it is rejected as an unknown field.
+- [x] **Case model.** `human_score` is gone; a case containing it is rejected as an unknown field.
   The old test that needed 10 `human_score` cases is replaced by the two calibration-file tests.
   This is a deliberate change to an existing test, approved with this amendment.
 - [ ] ruff, mypy strict and pytest green with no network: **the merge gate.** README, CHANGELOG,

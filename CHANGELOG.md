@@ -8,6 +8,10 @@
   number traceability, mentions, refusal, and an Opus 5.5 judge with structured output);
   repeats, per-category pass rates, latency, cost estimate and judge calibration in
   `summary.md`. New optional extra `[evals]` (`anthropic[bedrock]`).
+- Judge calibration on fixed answers (spec 002 amendment A): `evals/calibration.jsonl` (10 drafts
+  for the owner to score) and `python -m weather_pricer_mcp.evals calibrate`, which reports
+  judge-owner agreement in `calibration.md` and refuses to call a model while answers are
+  unscored.
 - MCP server (spec 001): tools `list_cities`, `price_contract`, `run_backtest` and
   `describe_methods` over the pricer's `GET /cities`, `POST /price` and `POST /backtest`; strict
   pydantic schemas mirroring the pricer's JSON; pricer errors kept verbatim; unknown arguments

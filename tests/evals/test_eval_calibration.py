@@ -543,3 +543,26 @@ def test_calibration_module_imports_without_anthropic() -> None:
 
     assert done.returncode == 0, done.stderr
     assert "anthropic" not in set(done.stdout.split())
+
+
+# --- quant review of amendment A: an empty calibration is never "trusted" ---------------------
+
+
+@pytest.mark.anyio
+async def test_calibrate_with_no_entries_raises_before_any_request() -> None:
+    client = ScriptedModelClient([])
+
+    with pytest.raises(EvalConfigError, match="no entries"):
+        await _calibrate([], client)
+
+    assert client.requests == []
+
+
+def test_calibration_result_with_no_rows_is_not_trusted() -> None:
+    from weather_pricer_mcp.evals.calibration import CalibrationResult
+
+    result = CalibrationResult(
+        rows=[], judge_id=JUDGE_ID, judge_effort="high", judge_prompt_sha256="a", methods_sha256="b"
+    )
+
+    assert result.trusted is False

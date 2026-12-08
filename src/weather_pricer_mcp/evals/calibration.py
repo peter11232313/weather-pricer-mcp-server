@@ -179,8 +179,11 @@ class CalibrationResult:
 
     @property
     def trusted(self) -> bool:
-        """At most 20% of the entries are off by more than one point (judge errors count)."""
-        return self.n - self.within_one <= CALIBRATION_MAX_DISAGREE_SHARE * self.n
+        """At most 20% of the entries are off by more than one point (judge errors count).
+
+        Never true for zero entries: nothing was measured.
+        """
+        return self.n > 0 and self.n - self.within_one <= CALIBRATION_MAX_DISAGREE_SHARE * self.n
 
     @property
     def disagreements(self) -> list[CalibrationRow]:
@@ -228,8 +231,11 @@ async def calibrate(
         The result; a judge error is recorded on its row and counts as a disagreement.
 
     Raises:
-        EvalConfigError: Some entries are unscored (all their ids named), before any model call.
+        EvalConfigError: There are no entries, or some are unscored (all their ids named);
+            raised before any model call.
     """
+    if not entries:
+        raise EvalConfigError("the calibration file has no entries: nothing to calibrate")
     unscored = unscored_ids(entries)
     if unscored:
         raise EvalConfigError(
