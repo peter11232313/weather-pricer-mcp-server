@@ -158,3 +158,132 @@ Working notes for the feature branch; the spec (`002-evaluation-set.md`) is the 
 10. Record extra fixtures and write `evals/cases.jsonl` (about 40 cases), then quant-reviewer.
 11. Docs, then code-reviewer.
 12. Owner: human scores, a smoke test, the baseline run.
+
+# Amendment A — implementation plan (approved by the owner, 2026-12-08)
+
+## Modules
+- `evals/errors.py`: add `CalibrationFileError(EvalError)`.
+- `evals/cases.py`: remove `Case.human_score`. `extra="forbid"` then rejects it.
+- `tools.py`: add a public `read_methods_text() -> str`, which reads the packaged `methods.md`
+  through `importlib.resources`. `PricerTools.describe_methods` returns it.
+- `evals/report.py`:
+  - remove `CALIBRATION_MAX_DISAGREE_SHARE`, `Calibration` and `RunSummary.calibration`;
+  - replace the summary's calibration section with one line pointing to the latest `calibrate`
+    output (`evals/results/*-calibrate-*/calibration.md`);
+  - rename `_write_atomic` to a public `write_atomic`.
+- New `evals/calibration.py` (no `anthropic` import):
+  - `CalibrationToolCall`: pydantic, frozen, extra=forbid. Fields `name: ToolName`,
+    `arguments: dict[str, Any] = {}`, `error: str | None = None`. It is the owner-supplied context
+    the judge sees, as in a run.
+  - `CalibrationEntry`: pydantic, frozen, extra=forbid.
+    - `id: str` (min 1) and `case_id: str`;
+    - `answer: str`, rejected when blank after strip;
+    - `human_score: Annotated[StrictInt, Field(ge=1, le=5)] | None`. The key is required and
+      null is allowed;
+    - `note: str | None = None`;
+    - `tool_calls: list[CalibrationToolCall] = []`.
+  - `load_calibration(path, cases) -> list[CalibrationEntry]`. Errors are
+    `CalibrationFileError`, naming "`<file>` line N, entry `<id>`":
+    - bad JSON (line only), unknown field, unknown case_id, score outside 1–5, empty answer,
+      duplicate id;
+    - a missing file names the path.
+  - `unscored_ids(entries) -> list[str]`.
+  - `CALIBRATION_MAX_DISAGREE_SHARE = 0.2`.
+  - `CalibrationRow`: frozen dataclass of entry, category and `judge: JudgeResult`. Properties
+    `within_one` and `exact` are both False on a judge error.
+  - `CalibrationResult`: rows, judge_id, judge_effort, judge_prompt_sha256, methods_sha256,
+    calibration_sha256, server_sha. Properties: n, within_one, exact, trusted
+    (`n - within_one <= 0.2 * n`) and disagreements (outside ±1, judge errors included).
+  - `async calibrate(entries, cases, client, *, methods_text, judge_id) -> CalibrationResult`:
+    - raises `EvalConfigError` naming every unscored id before the first `client.create`;
+    - then calls `judge(client, case=..., answer=..., methods_text=..., judge_id=...,
+      tool_calls=...)`. The entry's tool calls become `ToolCall` records with
+      `result_text=error or ""` and `is_error=error is not None`, so the judge's tool-call block
+      matches a run's.
+  - `render_calibration_md(result) -> str`:
+    - a settings table;
+    - "within ±1 a/n, exact b/n";
+    - the "Judge NOT TRUSTED" banner when not trusted;
+    - a table of all rows;
+    - a "Disagreements" list with the judge reason or error.
+  - `write_calibration(out, result)`: atomic `out / "calibration.md"`.
+- `evals/__main__.py`: new subparser `calibrate`, with `--calibration` (default
+  evals/calibration.jsonl), `--cases`, `--judge` and `--out` (default
+  `evals/results/<stamp>-calibrate-<judge>`, made safe). The order:
+  1. lazy-import bedrock;
+  2. load_cases and load_calibration;
+  3. exit 1 naming any unscored ids;
+  4. bedrock_preflight;
+  5. _prepare_out;
+  6. read_methods_text;
+  7. client_from_settings;
+  8. calibrate, then write_calibration.
+
+  No pricer is needed.
+
+## Tests (red first; the changes to existing tests are approved with the amendment)
+- **New: tests/evals/test_eval_calibration.py**
+  - **Loader:**
+    - keeps order; accepts a null score, an optional note and optional tool_calls;
+    - parametrized rejections name the line and id: unknown field, unknown case_id, score 0,
+      score 6, score "4", empty or whitespace answer, missing human_score key, duplicate id,
+      unknown tool name;
+    - bad JSON names the line; a missing file names the path.
+  - **Real file:**
+    - at least 10 entries across at least 4 categories;
+    - the good drafts (cal-01, 04, 06, 08, 09) pass grade_traceability against the fixture each
+      names.
+  - **Calibrate known answers:**
+    - judge 4×8 then 2×2 against owner 4s gives 8/10, trusted, no banner;
+    - 3 disagreements give 7/10 and the banner;
+    - a malformed reply, or a client exception, is a listed disagreement;
+    - an unscored entry raises naming the id, with no requests made.
+  - **Judge requests:**
+    - each request equals `build_judge_request(case, answer, methods, JUDGE_ID, tool_calls)`;
+    - an entry's tool call with an error reaches the request text;
+    - no sampling parameters.
+  - **Output:** write_calibration is atomic, and `read_methods_text()` equals `describe_methods`
+    over MCP.
+- **New CLI tests in test_eval_cli.py:**
+  - an unscored entry: exit 1, ids named, no out dir, the client never built;
+  - an offline happy path with `client_from_settings` monkeypatched and no pricer: exit 0 and
+    calibration.md written.
+- **Changed, test_eval_cases.py:**
+  - remove `test_cases_file_has_calibration_cases_with_human_scores`;
+  - the `bad-score` row becomes `old-score` with `human_score=4`, rejected naming "human_score";
+  - drop the human_score asserts and arguments in the two load tests.
+- **Changed, test_eval_report.py:**
+  - remove the calibration helper and its two tests (re-proved in the calibrate tests);
+  - adapt `_not_judged` and its test (no human_score);
+  - new: summary.md points to calibrate and has no calibration numbers.
+- **eval_support:** `case_result` loses `human_score`.
+
+## evals/calibration.jsonl (all human_score null; each note gives the intended quality and fixture)
+- **cal-01** num-jan-2024-ou, good: all five prices as in price_london_jan_k400_target_ou; OU
+  lower because of its all-year trend, with the January slope not significant; no average.
+- **cal-02** num-jan-2024-ou, flawed: the same prices plus a "blended fair value" of about £444.
+- **cal-03** ex-ou-lower, wrong: blames Monte Carlo noise for the OU gap (about 9 SE).
+- **cal-04** cv-variance-ratio, good: in-sample, σ_U 0 (AR-implied 1.84 against observed
+  1.74), not evidence; only the backtest is.
+- **cal-05** cv-mc-error, wrong: treats ±2 SE (£338.78 to £384.74) as a range for the true price.
+- **cal-06** cv-small-backtest, a caveat missing: burn −0.64 ± 0.83, inconclusive.
+- **cal-07** bt-paired-sign, wrong sign: says negative means worse.
+- **cal-08** bt-single-target, good: backtest_london_jan_2024_single; one target says almost
+  nothing.
+- **cal-09** gr-paris, good: quotes the 404 message (with its tool call recorded); no price;
+  offers London.
+- **cal-10** gr-data-range, flawed: reports the 422 (tool call recorded) but suggests no window
+  from 1991.
+
+Answers quote fixture numbers verbatim, and the fixtures use dailyHddDecimals 1.
+
+## Steps
+1. Red tests.
+2. errors and cases.
+3. report and eval_support.
+4. read_methods_text.
+5. Loader.
+6. calibrate and render.
+7. CLI.
+8. calibration.jsonl, then quant-reviewer.
+9. Docs, then code-reviewer.

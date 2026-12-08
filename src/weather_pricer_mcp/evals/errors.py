@@ -13,3 +13,7 @@ class CaseFileError(EvalError):
 
 class EvalConfigError(EvalError):
     """The run cannot start: missing region, credentials, price table, or a bad option."""
+
+
+class CalibrationFileError(EvalError):
+    """The calibration file is missing or holds an invalid entry; the message names the line."""

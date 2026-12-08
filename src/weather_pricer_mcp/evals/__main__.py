@@ -11,8 +11,10 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 
 import anyio
 from mcp.client import Client
@@ -20,6 +22,14 @@ from mcp.types import TextContent
 
 from weather_pricer_mcp.client import HttpPricerClient
 from weather_pricer_mcp.config import Settings
+from weather_pricer_mcp.evals.calibration import (
+    CalibrationEntry,
+    CalibrationResult,
+    calibrate,
+    load_calibration,
+    unscored_ids,
+    write_calibration,
+)
 from weather_pricer_mcp.evals.cases import Case, load_cases
 from weather_pricer_mcp.evals.errors import EvalConfigError, EvalError
 from weather_pricer_mcp.evals.graders import GRADER_VERSION, case_passed, grade_all
@@ -36,6 +46,7 @@ from weather_pricer_mcp.evals.report import (
 from weather_pricer_mcp.evals.runner import MAX_TOOL_CALLS, run_all
 from weather_pricer_mcp.evals.transcript import Outcome, Transcript
 from weather_pricer_mcp.server import build_server
+from weather_pricer_mcp.tools import read_methods_text
 
 RAW_TRANSCRIPTS = "raw-transcripts.jsonl"
 """Written as each run finishes, before grading, so a crash or Ctrl-C keeps the paid work.
@@ -73,6 +84,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     run.add_argument("--only", nargs="*", default=None, help="run only these case ids")
     run.add_argument("--max-tool-calls", type=int, default=MAX_TOOL_CALLS)
     run.add_argument("--pricer-version", default="unknown", help="recorded in the report")
+    cal = sub.add_parser(
+        "calibrate", help="judge the owner-scored answers and report agreement (no pricer)"
+    )
+    cal.add_argument("--calibration", type=Path, default=Path("evals/calibration.jsonl"))
+    cal.add_argument("--cases", type=Path, default=Path("evals/cases.jsonl"))
+    cal.add_argument("--judge", default=DEFAULT_JUDGE, help="judge model (Bedrock id)")
+    cal.add_argument(
+        "--out", type=Path, default=None, help="default evals/results/<time>-calibrate-<judge>"
+    )
     return parser.parse_args(argv)
 
 
@@ -131,10 +151,10 @@ def _progress_writer(raw: Path) -> Callable[[Transcript], None]:
     return on_transcript
 
 
-def _default_out(model: str) -> Path:
+def _default_out(model: str, label: str = "") -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     name = re.sub(r"[^A-Za-z0-9._-]", "-", model.rsplit(".", 1)[-1])
-    return Path("evals/results") / f"{stamp}-{name}"
+    return Path("evals/results") / f"{stamp}-{label + '-' if label else ''}{name}"
 
 
 def _prepare_out(out: Path) -> None:
@@ -259,6 +279,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ImportError as e:
         print(f"error: the [evals] extra is not installed ({e})", file=sys.stderr)
         return 1
+    if args.command == "calibrate":
+        return _main_calibrate(args, bedrock)
     try:
         aws = bedrock.bedrock_preflight(os.environ)
         settings = Settings.from_env(os.environ)
@@ -278,6 +300,60 @@ def main(argv: Sequence[str] | None = None) -> int:
     out = args.out or _default_out(args.model)
     client = bedrock.client_from_settings(aws)
     return anyio.run(_run, args, cases, prices, settings, client, aws.region, out)
+
+
+def _main_calibrate(args: argparse.Namespace, bedrock: ModuleType) -> int:
+    """The ``calibrate`` command: free checks first, then AWS, then the judge (no pricer).
+
+    Args:
+        args: The parsed arguments.
+        bedrock: The ``weather_pricer_mcp.evals.bedrock`` module (imported lazily by `main`).
+
+    Returns:
+        The exit code: 0, or 1 when the files are invalid, an entry is unscored, or AWS or the
+        output folder is not usable.
+    """
+    try:
+        cases = load_cases(args.cases)
+        entries = load_calibration(args.calibration, cases)
+        unscored = unscored_ids(entries)
+        if unscored:
+            raise EvalConfigError(
+                f"write the human_score of these calibration entries first: {', '.join(unscored)}"
+            )
+        aws = bedrock.bedrock_preflight(os.environ)
+        out = args.out or _default_out(args.judge, "calibrate")
+        _prepare_out(out)
+    except EvalError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    methods = read_methods_text()
+    client = bedrock.client_from_settings(aws)
+    print(f"judging {len(entries)} calibration answers with {args.judge}", file=sys.stderr)
+    result = anyio.run(_calibrate, entries, cases, client, methods, args.judge)
+    result = replace(
+        result,
+        calibration_sha256=hashlib.sha256(args.calibration.read_bytes()).hexdigest(),
+        server_sha=_server_sha(),
+    )
+    write_calibration(out, result)
+    verdict = "trusted" if result.trusted else "NOT TRUSTED"
+    print(
+        f"judge within ±1 on {result.within_one}/{result.n} ({verdict}); "
+        f"report: {out / 'calibration.md'}",
+        file=sys.stderr,
+    )
+    return 0
+
+
+async def _calibrate(
+    entries: Sequence[CalibrationEntry],
+    cases: Sequence[Case],
+    client: ModelClient,
+    methods: str,
+    judge_id: str,
+) -> CalibrationResult:
+    return await calibrate(entries, cases, client, methods_text=methods, judge_id=judge_id)
 
 
 if __name__ == "__main__":

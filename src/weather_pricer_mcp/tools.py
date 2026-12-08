@@ -208,7 +208,16 @@ class PricerTools:
         Returns:
             Markdown text.
         """
-        return files("weather_pricer_mcp").joinpath("methods.md").read_text(encoding="utf-8")
+        return read_methods_text()
+
+
+def read_methods_text() -> str:
+    """The packaged ``methods.md``: what ``describe_methods`` returns, readable without a pricer.
+
+    Returns:
+        Markdown text.
+    """
+    return files("weather_pricer_mcp").joinpath("methods.md").read_text(encoding="utf-8")
 
 
 def _ou[T: (OuRequest, BacktestOuRequest)](

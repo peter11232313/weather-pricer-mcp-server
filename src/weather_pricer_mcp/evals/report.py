@@ -1,4 +1,7 @@
-"""Run results, the summary and the run directory (spec 002 "Report" and "Judge calibration")."""
+"""Run results, the summary and the run directory (spec 002 "Report").
+
+Judge calibration is separate: `weather_pricer_mcp.evals.calibration` (amendment A).
+"""
 
 import json
 import math
@@ -16,9 +19,6 @@ from weather_pricer_mcp.evals.errors import EvalConfigError
 from weather_pricer_mcp.evals.graders import GraderResult
 from weather_pricer_mcp.evals.judge import PASS_SCORE, JudgeResult
 from weather_pricer_mcp.evals.transcript import Outcome, Transcript
-
-CALIBRATION_MAX_DISAGREE_SHARE = 0.2
-"""Spec: a judge disagreeing (beyond ±1) with the owner on more than 2 of 10 is not trusted."""
 
 
 @dataclass(frozen=True)
@@ -137,20 +137,6 @@ class CaseResult:
 
 
 @dataclass(frozen=True)
-class Calibration:
-    """Judge–human agreement on the cases with an owner score."""
-
-    n: int
-    within_one: int
-    exact: int
-
-    @property
-    def trusted(self) -> bool:
-        """At most 20% of the scored runs disagree by more than one point."""
-        return self.n - self.within_one <= CALIBRATION_MAX_DISAGREE_SHARE * self.n
-
-
-@dataclass(frozen=True)
 class RunSummary:
     """The numbers in ``summary.md``."""
 
@@ -171,7 +157,6 @@ class RunSummary:
     latency_p50_s: float
     latency_p95_s: float
     cost_estimate_usd: float | None
-    calibration: Calibration | None
     failures: list[tuple[str, int, list[str]]] = field(default_factory=list)
 
 
@@ -231,17 +216,6 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
             + tokens[2] * judge_price.input_usd_per_mtok
             + tokens[3] * judge_price.output_usd_per_mtok
         ) / 1_000_000
-    scored = [r for r in results if r.case.human_score is not None and not r.judge.skipped]
-    calibration = None
-    if scored:
-        calibration = Calibration(
-            n=len(scored),
-            within_one=sum(
-                r.judge.score is not None and abs(r.judge.score - (r.case.human_score or 0)) <= 1
-                for r in scored
-            ),
-            exact=sum(r.judge.score == r.case.human_score for r in scored),
-        )
     latencies = [r.transcript.latency_s for r in results]
     return RunSummary(
         meta=meta,
@@ -261,7 +235,6 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
         latency_p50_s=_nearest_rank(latencies, 0.50),
         latency_p95_s=_nearest_rank(latencies, 0.95),
         cost_estimate_usd=cost,
-        calibration=calibration,
         failures=[
             (r.case.id, r.transcript.repeat, r.failure_reasons()) for r in results if not r.passed
         ],
@@ -332,22 +305,9 @@ def render_summary_md(summary: RunSummary) -> str:
         "",
         "## Judge calibration",
         "",
+        "Not part of a run: see the latest `calibrate` output "
+        "(`evals/results/*-calibrate-*/calibration.md`).",
     ]
-    cal = summary.calibration
-    if cal is None:
-        lines.append("No case in this run has an owner score.")
-    else:
-        lines.append(
-            f"Judge vs owner on {cal.n} scored runs: within ±1 {cal.within_one}/{cal.n}, "
-            f"exact {cal.exact}/{cal.n}."
-        )
-        if not cal.trusted:
-            lines.append("")
-            lines.append(
-                "**Judge NOT TRUSTED:** it disagrees with the owner by more than one point on "
-                f"{cal.n - cal.within_one} of {cal.n}. Fix the judge prompt before using its "
-                "scores."
-            )
     lines += ["", "## Failed runs", ""]
     if not summary.failures:
         lines.append("None.")
@@ -356,7 +316,13 @@ def render_summary_md(summary: RunSummary) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _write_atomic(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str) -> None:
+    """Writes ``text`` to ``path`` through a temporary file and a rename (no half-written file).
+
+    Args:
+        path: The target file; its directory must exist.
+        text: UTF-8 text, written with LF line endings.
+    """
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
@@ -385,5 +351,5 @@ def write_run(out: Path, results: Sequence[CaseResult], summary: RunSummary) -> 
         )
         for r in results
     ]
-    _write_atomic(out / "transcripts.jsonl", "".join(line + "\n" for line in lines))
-    _write_atomic(out / "summary.md", render_summary_md(summary))
+    write_atomic(out / "transcripts.jsonl", "".join(line + "\n" for line in lines))
+    write_atomic(out / "summary.md", render_summary_md(summary))

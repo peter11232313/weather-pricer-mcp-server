@@ -74,7 +74,6 @@ class Case(_Frozen):
     rubric: str = Field(min_length=1)
     refuse: bool = False
     pricer_fault: Literal["down"] | None = None
-    human_score: int | None = Field(default=None, ge=1, le=5)
 
 
 def _describe(error: ValidationError) -> str:
