@@ -394,3 +394,34 @@ def test_traceability_methods_currency_example_only_in_a_sigma_u_sentence() -> N
 
     assert ok.passed, _reasons(ok)
     assert not bad.passed
+
+
+# --- code review round 1 and quant review round 3 ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The expected payoff is not negative: £369.66 by burn.",
+        "Unlike a call, which is never negative, burn gives £369.66.",
+    ],
+)
+def test_traceability_negated_cue_does_not_excuse_a_wrong_sign(answer: str) -> None:
+    call = tool_call("price_contract", MINIMAL_ARGS, structured=SWAP_RESULT)
+
+    assert not _grade(answer, [call]).passed
+
+
+def test_traceability_lose_is_a_negative_cue() -> None:
+    call = tool_call("price_contract", MINIMAL_ARGS, structured=SWAP_RESULT)
+
+    result = _grade("The long expects to lose £369.66 by burn and by normal.", [call])
+
+    assert result.passed, _reasons(result)
+
+
+def test_traceability_amount_written_in_pounds_is_currency_not_the_strike() -> None:
+    result = _grade("The call is worth about 400 pounds.", [_price_call()])
+
+    assert not result.passed
+    assert "400 pounds" in _reasons(result)

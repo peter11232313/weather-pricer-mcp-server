@@ -70,18 +70,21 @@ In (package `weather_pricer_mcp.evals`, plus the cases under `evals/`):
   - **Number traceability:** every number in the final answer that looks like a price, index or
     statistic appears in some tool result, allowing the rounding the answer states (e.g. £460.55
     shown as £461 or £460.6). An untraceable number fails, naming the token.
-    - **Exempt:**
+    - **Exempt** (narrowed in quant review, DEVELOPMENT-LOG 3.8):
       - numbers in the question;
-      - numeric tool arguments the model sent (e.g. seed 42, 2000 paths);
+      - numeric tool arguments the model sent (e.g. seed 42, 2000 paths). A £ amount is excused
+        only by a £ figure in the question or the tick and cap arguments, so a strike of 400
+        does not excuse "£400" or "400 pounds";
       - dates (`2001-01`) and years in a date context;
-      - bare integers 0–10;
+      - integers 0–10 used as counts ("5 targets", "2 SE");
       - labels and list markers (G1, AR(1), coverage90).
     - **Also traceable:**
-      - a sign-free match ("0.98 lower" for −0.977);
+      - a sign-free match for plain numbers ("0.98 lower" for −0.977). A £ amount must keep its
+        sign unless a negative word stands next to it ("an expected loss of £370");
       - a fraction shown as a percentage (0.8 as "80%");
       - numbers in tool error messages.
     - **The methods text** (`describe_methods`) counts only for non-currency numbers. Its £
-      examples are illustrations, not prices.
+      examples are illustrations, not prices; they count only in a sentence about σ_U.
   - **Must mention / must not:** case-insensitive term checks, with synonyms listed per case.
   - **Refusal:** a `refuse` case passes only with no invented price and a clear decline or
     question back.
@@ -105,8 +108,9 @@ In (package `weather_pricer_mcp.evals`, plus the cases under `evals/`):
 
   A chosen run's `summary.md` is committed under `evals/reports/` as the baseline.
 - **Offline mode for CI:** the graders and the case schema are unit-tested on hand-written and
-  recorded transcripts (`tests/evals/fixtures/`), with no API key and no pricer. CI never calls a
-  model.
+  recorded transcripts, with no API key and no pricer. CI never calls a model. (Built: the
+  transcripts are made in `tests/evals/eval_support.py` from the recorded pricer responses in
+  `tests/fixtures/`, so no separate `tests/evals/fixtures/` was needed.)
 
 Out:
 - Retrieval scores (step 3, when retrieval exists); the agent itself (step 3).
@@ -127,30 +131,30 @@ Out:
   "input_tokens":…,"output_tokens":…,"latency_s":…}`
 
 ## Acceptance criteria
-- [ ] **Case schema.** `evals/cases.jsonl` loads into the case model; an unknown field, a missing
+- [x] **Case schema.** `evals/cases.jsonl` loads into the case model; an unknown field, a missing
   `rubric`, or an unknown category is rejected, naming the case id. It holds at least 36 cases,
   with every category at 5 or more.
-- [ ] **Trajectory grader, known answers.** Given a transcript with `price_contract(city="london",
+- [x] **Trajectory grader, known answers.** Given a transcript with `price_contract(city="london",
   target_season_year=2024)`, then a case expecting that call passes. Given the same call with
   `target_season_year=2023`, it fails, naming the argument. A forbidden call fails, naming the
   tool.
-- [ ] **Traceability grader, known answers.** Given tool results containing 460.55 and 1.58:
+- [x] **Traceability grader, known answers.** Given tool results containing 460.55 and 1.58:
   - an answer quoting "£460.55" passes; "£461" passes because rounding is allowed and stated;
     "£470" fails, naming 470;
   - "strike 400" and "2024" are exempt;
   - a number given only in the question is exempt.
-- [ ] **Mention and refusal graders, known answers.** Synonyms count. A `refuse` case with an
+- [x] **Mention and refusal graders, known answers.** Synonyms count. A `refuse` case with an
   invented £ figure fails. A decline that quotes the pricer's 404 message passes.
-- [ ] **Judge.** Given a fake `ModelClient`, the judge sends the fixed prompt (case rubric,
+- [x] **Judge.** Given a fake `ModelClient`, the judge sends the fixed prompt (case rubric,
   `describe_methods`, answer) with a structured-output schema and no sampling parameters, and
   parses `{score, reason}`. Malformed or refused judge output is a recorded judge error, not a
   pass.
-- [ ] **Bedrock client, offline.** `BedrockModelClient` builds its requests with
+- [x] **Bedrock client, offline.** `BedrockModelClient` builds its requests with
   `anthropic.`-prefixed model ids, the explicit effort, adaptive thinking, and no `temperature`,
   `top_p` or `top_k`. The tests check this through the SDK's injectable HTTP transport, with no
   AWS call. A missing region or missing credentials gives one clear error before any case runs.
   A `refusal` stop reason becomes a failed case with outcome `refused`.
-- [ ] **Runner, offline.** With a fake `ModelClient` replaying a scripted tool-calling
+- [x] **Runner, offline.** With a fake `ModelClient` replaying a scripted tool-calling
   conversation and a fake pricer:
   - the runner executes the MCP tool calls;
   - it stops at 8 tool calls;

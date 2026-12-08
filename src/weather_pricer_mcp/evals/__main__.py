@@ -7,9 +7,10 @@ The only evals module that reads the environment, prints or exits. The Bedrock c
 import argparse
 import hashlib
 import os
+import re
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,9 +21,9 @@ from mcp.types import TextContent
 from weather_pricer_mcp.client import HttpPricerClient
 from weather_pricer_mcp.config import Settings
 from weather_pricer_mcp.evals.cases import Case, load_cases
-from weather_pricer_mcp.evals.errors import EvalError
+from weather_pricer_mcp.evals.errors import EvalConfigError, EvalError
 from weather_pricer_mcp.evals.graders import GRADER_VERSION, case_passed, grade_all
-from weather_pricer_mcp.evals.judge import JUDGE_EFFORT, JUDGE_PROMPT, judge
+from weather_pricer_mcp.evals.judge import JUDGE_EFFORT, JUDGE_PROMPT, JudgeResult, judge
 from weather_pricer_mcp.evals.model import ModelClient
 from weather_pricer_mcp.evals.report import (
     CaseResult,
@@ -33,8 +34,11 @@ from weather_pricer_mcp.evals.report import (
     write_run,
 )
 from weather_pricer_mcp.evals.runner import MAX_TOOL_CALLS, run_all
-from weather_pricer_mcp.evals.transcript import Transcript
+from weather_pricer_mcp.evals.transcript import Outcome, Transcript
 from weather_pricer_mcp.server import build_server
+
+RAW_TRANSCRIPTS = "raw-transcripts.jsonl"
+"""Written as each run finishes, before grading, so a crash or Ctrl-C keeps the paid work."""
 
 DEFAULT_MODEL = "anthropic.claude-sonnet-5-5"
 DEFAULT_JUDGE = "anthropic.claude-opus-5-5"
@@ -88,18 +92,55 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-async def _methods_text(settings: Settings) -> str:
+async def _check_pricer_and_read_methods(settings: Settings) -> str:
+    """Checks the pricer answers (``list_cities``) and returns the methods text.
+
+    Raises:
+        EvalConfigError: The pricer is not reachable or answers with an error.
+    """
+    # Raised after the client closes: inside it, the MCP task group would wrap the error.
     async with Client(build_server(HttpPricerClient(settings))) as mcp:
+        cities = await mcp.call_tool("list_cities", {})
         result = await mcp.call_tool("describe_methods", {})
+    if cities.is_error:
+        text = " ".join(c.text for c in cities.content if isinstance(c, TextContent))
+        raise EvalConfigError(f"pricer not usable at PRICER_URL={settings.pricer_url}: {text}")
     return "\n".join(c.text for c in result.content if isinstance(c, TextContent))
 
 
-def _progress(transcript: Transcript) -> None:
-    print(
-        f"  {transcript.case_id} #{transcript.repeat}: {transcript.outcome.value} "
-        f"({len(transcript.tool_calls)} tool calls, {transcript.latency_s:.1f} s)",
-        file=sys.stderr,
-    )
+def _progress_writer(raw: Path) -> Callable[[Transcript], None]:
+    """Prints progress and appends each finished transcript to ``raw`` (kept if the run dies)."""
+
+    def on_transcript(transcript: Transcript) -> None:
+        with raw.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(transcript.model_dump_json() + "\n")
+        print(
+            f"  {transcript.case_id} #{transcript.repeat}: {transcript.outcome.value} "
+            f"({len(transcript.tool_calls)} tool calls, {transcript.latency_s:.1f} s)",
+            file=sys.stderr,
+        )
+
+    return on_transcript
+
+
+def _default_out(model: str) -> Path:
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", model.rsplit(".", 1)[-1])
+    return Path("evals/results") / f"{stamp}-{name}"
+
+
+def _prepare_out(out: Path) -> None:
+    """Creates the run directory before any paid call; refuses a non-empty one.
+
+    Raises:
+        EvalConfigError: The directory cannot be created, or already holds files.
+    """
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise EvalConfigError(f"cannot create output directory {out}: {e}") from e
+    if any(out.iterdir()):
+        raise EvalConfigError(f"output directory {out} is not empty; choose another --out")
 
 
 async def _run(
@@ -111,7 +152,12 @@ async def _run(
     region: str,
     out: Path,
 ) -> int:
-    methods = await _methods_text(settings)
+    try:
+        methods = await _check_pricer_and_read_methods(settings)
+        _prepare_out(out)
+    except EvalConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     print(f"running {len(cases)} cases x {args.repeats} on {args.model}", file=sys.stderr)
     transcripts = await run_all(
         cases,
@@ -121,7 +167,7 @@ async def _run(
         effort=args.effort,
         repeats=args.repeats,
         max_tool_calls=args.max_tool_calls,
-        on_transcript=_progress,
+        on_transcript=_progress_writer(out / RAW_TRANSCRIPTS),
     )
     by_id = {c.id: c for c in cases}
     results: list[CaseResult] = []
@@ -129,14 +175,19 @@ async def _run(
     for transcript in transcripts:
         case = by_id[transcript.case_id]
         graders = grade_all(case, transcript, methods_text=methods)
-        verdict = await judge(
-            client,
-            case=case,
-            answer=transcript.final_answer,
-            methods_text=methods,
-            judge_id=args.judge,
-            tool_calls=transcript.tool_calls,
-        )
+        if transcript.outcome != Outcome.ANSWERED:
+            # Already failed; judging an empty or cut-off answer only spends tokens.
+            reason = f"not judged: outcome {transcript.outcome.value}"
+            verdict = JudgeResult(None, None, reason, 0, 0, 0.0)
+        else:
+            verdict = await judge(
+                client,
+                case=case,
+                answer=transcript.final_answer,
+                methods_text=methods,
+                judge_id=args.judge,
+                tool_calls=transcript.tool_calls,
+            )
         passed = case_passed(case, transcript, graders, verdict)
         results.append(CaseResult(case, transcript, graders, verdict, passed))
     meta = RunMeta(
@@ -181,6 +232,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = Settings.from_env(os.environ)
         cases = load_cases(args.cases)
         if args.only:
+            unknown = sorted(set(args.only) - {c.id for c in cases})
+            if unknown:
+                raise EvalConfigError(f"unknown case id(s) in --only: {', '.join(unknown)}")
             cases = [c for c in cases if c.id in set(args.only)]
         prices = load_prices(args.prices)
     except (EvalError, ValueError) as e:
@@ -189,8 +243,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.repeats < 1:
         print("error: --repeats must be at least 1", file=sys.stderr)
         return 1
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = args.out or Path("evals/results") / f"{stamp}-{args.model.rsplit('.', 1)[-1]}"
+    out = args.out or _default_out(args.model)
     client = bedrock.client_from_settings(aws)
     return anyio.run(_run, args, cases, prices, settings, client, aws.region, out)
 

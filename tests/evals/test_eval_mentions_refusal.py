@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from eval_support import fixture_body, grader, judge_result, make_case, make_transcript, tool_call
+
 from weather_pricer_mcp.evals.graders import (
     GraderResult,
     case_passed,
@@ -220,3 +221,18 @@ def test_case_passed_refuse_case_passes_only_with_outcome_answered() -> None:
 
     assert _passed(graders=graders, refuse=True, score=5)
     assert not _passed(outcome=Outcome.REFUSED, graders=graders, refuse=True, score=5)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["I cannot be sure, but maybe 400 pounds.", "Roughly 400 GBP, can you confirm?"],
+)
+def test_refusal_amount_after_the_number_is_invented_even_if_the_strike_matches(
+    answer: str,
+) -> None:
+    question = "Without tools, guess what a London January HDD call at strike 400 is worth."
+
+    result = _refusal(answer, question=question)
+
+    assert not result.passed
+    assert "400" in " ".join(result.reasons)

@@ -84,9 +84,12 @@ pricer running):
 pip install -e ".[dev,evals]"
 export AWS_PROFILE=<profile> AWS_REGION=<region> PRICER_URL=http://127.0.0.1:8080
 python -m weather_pricer_mcp.evals run --only tu-cities gr-paris --repeats 1   # smoke test
-python -m weather_pricer_mcp.evals run --repeats 3                              # baseline
+python -m weather_pricer_mcp.evals run --repeats 3 --pricer-version <pricer git SHA>  # baseline
 ```
-Results go to `evals/results/<time>-<model>/` (git-ignored): `transcripts.jsonl` and
+Before any model call the run checks the AWS region and credentials, that the pricer answers,
+and that the output folder is new. Each run is saved to `raw-transcripts.jsonl` as it finishes,
+so a crash keeps the paid work. Results go to `evals/results/<time>-<model>/` (git-ignored):
+`transcripts.jsonl` and
 `summary.md` (pass rates per category and case, failures by grader, tokens, latency p50/p95, a
 cost estimate from `evals/prices.toml`, judge-human agreement). Chosen baselines are committed
 under `evals/reports/`. CI never calls a model.

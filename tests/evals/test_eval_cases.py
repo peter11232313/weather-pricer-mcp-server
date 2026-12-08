@@ -9,10 +9,10 @@ import pytest
 from eval_support import BASE_CASE, REPO_ROOT, FixturePricer
 from mcp.client import Client
 from pydantic import ValidationError
-from weather_pricer_mcp.evals.cases import Case, Category, load_cases
-from weather_pricer_mcp.evals.errors import CaseFileError, EvalConfigError, EvalError
 
 from weather_pricer_mcp.errors import PricerMcpError
+from weather_pricer_mcp.evals.cases import Case, Category, load_cases
+from weather_pricer_mcp.evals.errors import CaseFileError, EvalConfigError, EvalError
 from weather_pricer_mcp.server import build_server
 
 CASES_FILE = REPO_ROOT / "evals" / "cases.jsonl"
@@ -218,3 +218,20 @@ async def test_cases_file_every_expected_arg_is_in_the_tool_input_schema() -> No
         if arg not in schemas[call.name].get("properties", {})
     ]
     assert unknown == []
+
+
+def test_load_cases_bad_regex_is_rejected_at_load_naming_the_case(tmp_path: Path) -> None:
+    line = _line(
+        id="bad-regex",
+        expect_tools=[{"name": "price_contract", "args": {"first_month": {"pattern": "[2024"}}}],
+    )
+
+    with pytest.raises(CaseFileError, match="bad-regex"):
+        load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))
+
+
+def test_load_cases_empty_synonym_list_is_rejected(tmp_path: Path) -> None:
+    line = _line(id="empty-terms", must_mention=[[]])
+
+    with pytest.raises(CaseFileError, match="empty-terms"):
+        load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))

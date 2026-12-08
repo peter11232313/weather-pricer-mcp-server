@@ -5,7 +5,7 @@ MCP server exposing the weather-derivatives pricer (separate repository
 honesty of numbers and tests matter more than features.
 
 ## Commands
-- Install: `pip install -e ".[dev]"` (or `uv sync --extra dev`)
+- Install: `pip install -e ".[dev,evals]"` (or `uv sync --extra dev --extra evals`); the eval tests need the `[evals]` extra
 - Lint and format: `ruff check --fix . && ruff format .`
 - Types: `mypy`
 - Tests: `pytest -q` (unit tests only; no network)

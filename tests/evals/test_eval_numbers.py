@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import pytest
+
 from weather_pricer_mcp.evals.numbers import NumberToken, extract_numbers, matches
 
 
@@ -147,3 +148,17 @@ def _token(text: str) -> NumberToken:
 )
 def test_matches_known_answers(answer: str, value: float, expected: bool) -> None:
     assert matches(_token(answer), value) is expected
+
+
+@pytest.mark.parametrize("text", ["400 pounds", "400 GBP", "400 pound", "about 400 quid"])
+def test_extract_numbers_currency_suffixes_are_recognised(text: str) -> None:
+    (token,) = extract_numbers(text)
+
+    assert token.value == Decimal("400")
+    assert token.currency
+
+
+def test_extract_numbers_word_starting_like_a_currency_is_not_one() -> None:
+    (token,) = extract_numbers("400 poundsterling")
+
+    assert not token.currency

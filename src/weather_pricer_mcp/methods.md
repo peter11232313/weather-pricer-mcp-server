@@ -54,9 +54,9 @@ or average them across methods.
     detrended methods fit their own trend to the contract's months. The two can differ, so OU's
     index mean and price can sit well apart from the others (London January 2024 call, strike 400,
     £20 a point: OU about £347 at the default 100,000 paths, or £362 ± £11 at 2,000 paths with
-    seed 42, against £460 to £470 for the other methods). Explain this as a difference between the trend fits, not as
-    an error, and do not average the methods. For a season crossing the year end, the OU fit stops
-    on 31 Dec of `lastSeasonYear`.
+    seed 42, against £460 to £470 for the other methods). Explain this as a difference between
+    the trend fits, not as an error, and do not average the methods. For a season crossing the
+    year end, the OU fit stops on 31 Dec of `lastSeasonYear`.
 
 ## Diagnostics worth reporting
 
@@ -64,9 +64,10 @@ or average them across methods.
   one. It is in-sample: the AR parameters and σ_U are fitted on those same seasons (σ_U is set
   so the model matches the observed season variance, or 0 when the AR part already explains it),
   so a ratio near 1 is expected and is **not evidence** that the OU spread is right; only the
-  walk-forward backtest is. `varianceRatioWithinBand` (0.8–1.2) is a rough flag, not a test: with 10 seasons the
-  historical variance is itself about ±45% uncertain, and the ratio is biased up by (n−1)/(n−2)
-  (12.5% at 10 seasons, 3.6% at 30). A ratio below 0.8 suggests OU call and put prices are too low.
+  walk-forward backtest is. `varianceRatioWithinBand` (0.8–1.2) is a rough flag, not a test:
+  with 10 seasons the historical variance is itself about ±45% uncertain, and the ratio is biased
+  up by (n−1)/(n−2) (12.5% at 10 seasons, 3.6% at 30). A ratio below 0.8 suggests OU call and
+  put prices are too low.
 - **Yearly effect** (`ou.model.yearlyEffect.sigmaUC`): the size of the season-wide random shift; 0
   when the history shows no excess year-to-year variance, or with fewer than 10 usable seasons
   (complete and inside the fit window).
@@ -88,9 +89,10 @@ Per method:
 - **Coverage** (`coverage90` = `insideCount / targetCount`): how often the realised index fell in
   the method's 5–95% range. A method estimated from n past seasons covers less than 90% even when
   it is right: burn about 0.81 over a typical 2001–2024 walk from 1991, detrended burn about 0.77,
-  the plug-in normal about 0.87, the detrended normal about 0.84. OU's season-level spread includes σ_U, also estimated from
-  n seasons, so OU too can fall short of 90% when it is right. With 24 targets a coverage has an sd
-  of about 0.06: 20/24 or fewer happens 21% of the time even for a calibrated 90% method.
+  the plug-in normal about 0.87, the detrended normal about 0.84. OU's season-level spread
+  includes σ_U, also estimated from n seasons, so OU too can fall short of 90% when it is right.
+  With 24 targets a coverage has an sd of about 0.06: 20/24 or fewer happens 21% of the time even
+  for a calibrated 90% method.
 - **Paired CRPS difference** (`pairedCrpsDiffHddDegC` ± its standard error): the method's CRPS
   minus DETRENDED_NORMAL's, target by target. Negative is better; DETRENDED_NORMAL's own row is
   0 ± 0.

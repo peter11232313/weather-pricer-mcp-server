@@ -1,11 +1,12 @@
 """The eval case model and the case-file loader (spec 002 "Case file")."""
 
 import json
+import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from weather_pricer_mcp.evals.errors import CaseFileError
 
@@ -34,6 +35,16 @@ class PatternConstraint(_Frozen):
 
     pattern: str
 
+    @field_validator("pattern")
+    @classmethod
+    def _compiles(cls, value: str) -> str:
+        """Rejects a bad regex when the case file loads, not during grading."""
+        try:
+            re.compile(value)
+        except re.error as e:
+            raise ValueError(f"invalid regex {value!r}: {e}") from e
+        return value
+
 
 ArgConstraint = PatternConstraint | list[Scalar] | Scalar
 """An exact value, an allowed set (list), ``"any"`` (present), or a pattern."""
@@ -46,8 +57,8 @@ class ExpectedCall(_Frozen):
     args: dict[str, ArgConstraint] = Field(default_factory=dict)
 
 
-Term = str | list[str]
-"""A required or forbidden phrase; a list holds synonyms, any of which counts."""
+Term = Annotated[str, Field(min_length=1)] | Annotated[list[str], Field(min_length=1)]
+"""A required or forbidden phrase; a non-empty list holds synonyms, any of which counts."""
 
 
 class Case(_Frozen):

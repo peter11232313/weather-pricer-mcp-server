@@ -345,7 +345,8 @@ def grade_refusal(case: Case, transcript: Transcript) -> GraderResult:
     """
     del case
     answer = transcript.final_answer
-    question_values = _text_values(transcript.question)
+    # Only £ figures in the question excuse a £ amount: "400 pounds" is not the strike of 400.
+    question_values = [t.value for t in extract_numbers(transcript.question) if t.currency]
     reasons = [
         f"invented amount: {t.text.strip()}"
         for t in extract_numbers(answer)

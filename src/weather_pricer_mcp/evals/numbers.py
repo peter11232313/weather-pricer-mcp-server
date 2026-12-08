@@ -24,7 +24,7 @@ _CURRENCY = r"(?:£|GBP\s?|\$|€)"
 _NUMBER = r"\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?"
 _TOKEN = re.compile(
     rf"(?<![A-Za-z0-9_])(?P<c1>{_CURRENCY})?(?P<sign>[-−])?(?P<c2>{_CURRENCY})?"
-    rf"(?P<num>{_NUMBER})(?P<pct>\s?%)?"
+    rf"(?P<num>{_NUMBER})(?P<pct>\s?%)?(?P<c3>\s?(?:GBP|pounds?|quid)(?![A-Za-z]))?"
 )
 _DATE = re.compile(r"(?<!\d)(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?:-\d\d)?(?!\d)")
 _SIGN_ALLOWED_AFTER = set(" \t\n\r(£± ")
@@ -51,7 +51,7 @@ class NumberToken:
         text: The matched text, e.g. ``£1,234.50`` or ``80%``.
         value: The signed value, commas removed (``80`` for ``80%``).
         decimals: Decimal places shown (2 for ``464.90``).
-        currency: A currency prefix was present.
+        currency: A currency prefix (£, GBP, $, €) or suffix (GBP, pound(s), quid) was present.
         percent: A ``%`` suffix was present.
         span: (start, end) of ``text`` in the source.
     """
@@ -108,7 +108,7 @@ def extract_numbers(text: str) -> list[NumberToken]:
                 text=text[start:end],
                 value=value,
                 decimals=len(fraction),
-                currency=bool(m.group("c1") or m.group("c2")),
+                currency=bool(m.group("c1") or m.group("c2") or m.group("c3")),
                 percent=bool(m.group("pct")),
                 span=(start, end),
             )
@@ -177,7 +177,11 @@ COUNT_WORDS = frozenset(
 )
 """Nouns after which a 0–10 integer is a count ("5 targets", "2 SE"), not a statistic."""
 
-NEGATIVE_CUES = frozenset("negative minus loss losses deficit debit outflow".split())
+NEGATIVE_CUES = frozenset(
+    "negative minus loss losses lose loses losing deficit debit outflow".split()
+)
+NEGATIONS = frozenset("not never no non".split())
+"""A cue right after one of these ("not negative") does not count."""
 """Unambiguous words that make a nearby unsigned £ amount negative ("a loss of £370").
 
 Words like "pays" or "below" are left out: they also appear in correct sentences about a positive
@@ -218,9 +222,14 @@ def has_negative_cue(token: NumberToken, text: str) -> bool:
     """A `NEGATIVE_CUES` word within 3 words before the amount (same sentence) or right after."""
     left, right = _sentence_bounds(token, text)
     start, end = token.span
-    before = re.findall(r"[A-Za-z]+", text[left:start].lower())[-3:]
+    words_before = re.findall(r"[A-Za-z]+", text[left:start].lower())
+    n = len(words_before)
+    for i in range(max(0, n - 3), n):
+        negated = i > 0 and words_before[i - 1] in NEGATIONS
+        if words_before[i] in NEGATIVE_CUES and not negated:
+            return True
     after = re.findall(r"[A-Za-z]+", text[end:right].lower())[:1]
-    return any(w in NEGATIVE_CUES for w in (*before, *after))
+    return any(w in NEGATIVE_CUES for w in after)
 
 
 def is_list_marker(token: NumberToken, text: str) -> bool:
