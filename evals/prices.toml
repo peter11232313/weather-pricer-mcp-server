@@ -1,0 +1,15 @@
+# Bedrock on-demand prices used for the eval cost ESTIMATE (spec 002). The AWS bill is the
+# authority. Fill in from the source page for your region, and update `retrieved`; a model that
+# is missing here makes the cost "n/a" in summary.md.
+
+[source]
+url = "https://aws.amazon.com/bedrock/pricing/"
+retrieved = "not yet filled in"
+
+# [models."anthropic.claude-sonnet-5-5"]
+# input_usd_per_mtok = 0.0
+# output_usd_per_mtok = 0.0
+
+# [models."anthropic.claude-opus-5-5"]
+# input_usd_per_mtok = 0.0
+# output_usd_per_mtok = 0.0

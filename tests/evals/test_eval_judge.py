@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from eval_support import JUDGE_ID, ScriptedModelClient, make_case
+
 from weather_pricer_mcp.evals.judge import (
     JUDGE_PROMPT,
     JUDGE_SCHEMA,
@@ -164,3 +165,25 @@ async def test_judge_client_exception_is_a_recorded_error_naming_it() -> None:
     assert result.score is None
     assert result.error is not None
     assert "throttled by Bedrock" in result.error
+
+
+def test_judge_request_lists_tool_calls_with_arguments_and_errors() -> None:
+    from eval_support import tool_call
+
+    calls = [
+        tool_call("list_cities", {}),
+        tool_call(
+            "price_contract",
+            {"city": "paris"},
+            text="404 city_not_found: no settlement currency configured for city: paris",
+            is_error=True,
+            call_id="t2",
+        ),
+    ]
+
+    req = build_judge_request(make_case(rubric=RUBRIC), ANSWER, METHODS_TEXT, JUDGE_ID, calls)
+
+    text = _request_text(req)
+    assert "list_cities" in text
+    assert '"city": "paris"' in text
+    assert "city_not_found" in text

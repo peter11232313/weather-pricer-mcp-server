@@ -12,6 +12,7 @@ from eval_support import (
     make_transcript,
     tool_call,
 )
+
 from weather_pricer_mcp.evals.graders import GraderResult, grade_traceability
 from weather_pricer_mcp.evals.transcript import ToolCall
 
@@ -305,3 +306,69 @@ def test_traceability_recorded_price_fixture_altered_ou_price_fails_naming_it() 
     assert not result.passed
     assert "371.76" in _reasons(result)
     assert "361.76" not in _reasons(result)
+
+
+# --- quant review round 1 (B1, SHOULDs): signs of £ amounts, narrower exemptions -------------
+
+SWAP_RESULT: dict[str, Any] = {"expectedPayoffGbp": -369.66}
+
+
+def test_traceability_negative_swap_price_quoted_as_positive_fails() -> None:
+    call = tool_call("price_contract", MINIMAL_ARGS, structured=SWAP_RESULT)
+
+    result = _grade("The long receives £370 by burn.", [call])
+
+    assert not result.passed
+    assert "£370" in _reasons(result)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The burn expected payoff is -£369.66.",
+        "The burn expected payoff is £−370.",
+        "By burn the long pays £370 on average.",
+        "The expected payoff is negative: £369.66 by burn.",
+    ],
+)
+def test_traceability_negative_swap_price_with_sign_or_cue_passes(answer: str) -> None:
+    call = tool_call("price_contract", MINIMAL_ARGS, structured=SWAP_RESULT)
+
+    result = _grade(answer, [call])
+
+    assert result.passed, _reasons(result)
+
+
+def test_traceability_strike_does_not_excuse_a_currency_amount() -> None:
+    result = _grade("The call is worth £400.", [_price_call()])
+
+    assert not result.passed
+    assert "£400" in _reasons(result)
+
+
+def test_traceability_tick_and_cap_arguments_excuse_currency_amounts() -> None:
+    args = {**MINIMAL_ARGS, "tick_gbp_per_deg_c": 20.0, "cap_gbp": 5000.0}
+
+    result = _grade("At £20 a point, capped at £5,000, burn is £460.55.", [_price_call(args)])
+
+    assert result.passed, _reasons(result)
+
+
+@pytest.mark.parametrize(
+    "answer", ["sigma U is 0 here, burn £460.55.", "0 of the seasons; burn £460.55."]
+)
+def test_traceability_small_integer_without_counting_noun_is_checked(answer: str) -> None:
+    result = _grade(answer, [_price_call()])
+
+    assert not result.passed
+    assert "0" in _reasons(result)
+
+
+def test_traceability_methods_currency_width_with_plus_minus_passes() -> None:
+    methods = "sigma U is worth about ±£60–70 on the price."
+
+    ok = _grade("Burn is £460.55; sigma U uncertainty is worth about ±£60.", methods_text=methods)
+    bad = _grade("Burn is £460.55; another price is £60.", methods_text=methods)
+
+    assert ok.passed, _reasons(ok)
+    assert not bad.passed

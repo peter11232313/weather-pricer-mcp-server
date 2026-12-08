@@ -135,6 +135,7 @@ async def _run(
             answer=transcript.final_answer,
             methods_text=methods,
             judge_id=args.judge,
+            tool_calls=transcript.tool_calls,
         )
         passed = case_passed(case, transcript, graders, verdict)
         results.append(CaseResult(case, transcript, graders, verdict, passed))

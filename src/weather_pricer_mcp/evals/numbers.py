@@ -8,8 +8,10 @@ The rule (DEVELOPMENT-LOG 3.6, plan "Traceability rule"):
 * A sign (``-`` or U+2212) counts only after the start, whitespace, ``(``, ``£`` or ``±``; after a
   digit a hyphen is a range (``1991-2023``).
 * Digits glued to letters are labels, not numbers (G1, Q05, coverage90, AR(1)).
-* An answer value matches a tool value when rounding the tool value (or its absolute value, or
-  100 times it for a ``%`` token) to the decimals shown, half-up or half-even, gives it.
+* An answer value matches a tool value when rounding the tool value (or 100 times it for a ``%``
+  token) to the decimals shown, half-up or half-even, gives it. Plain numbers match sign-free
+  ("0.98 lower" for -0.977); currency amounts must agree in sign unless the caller allows it
+  (`has_negative_cue`), so a negative swap payoff is not passed as a positive one.
 """
 
 import re
@@ -119,12 +121,16 @@ def _decimal(value: int | float | Decimal) -> Decimal | None:
     return d if d.is_finite() else None
 
 
-def matches(token: NumberToken, value: int | float | Decimal) -> bool:
-    """Whether ``token`` shows ``value`` (see the module rule; sign-free, % of a fraction).
+def matches(
+    token: NumberToken, value: int | float | Decimal, *, sign_free: bool | None = None
+) -> bool:
+    """Whether ``token`` shows ``value`` (see the module rule).
 
     Args:
         token: A number from an answer.
         value: A number from a tool result, question or argument.
+        sign_free: Compare absolute values. Default: True for plain numbers, False for currency
+            amounts.
 
     Returns:
         True when the token is ``value`` rounded to the token's decimals.
@@ -134,13 +140,16 @@ def matches(token: NumberToken, value: int | float | Decimal) -> bool:
     base = _decimal(value)
     if base is None:
         return False
+    if sign_free is None:
+        sign_free = not token.currency
     candidates = [base, base * 100] if token.percent else [base]
-    shown = abs(token.value)
+    shown = abs(token.value) if sign_free else token.value
     step = Decimal(1).scaleb(-token.decimals)
     for candidate in candidates:
+        compared = abs(candidate) if sign_free else candidate
         for rounding in (ROUND_HALF_UP, ROUND_HALF_EVEN):
             try:
-                if abs(candidate).quantize(step, rounding=rounding) == shown:
+                if compared.quantize(step, rounding=rounding) == shown:
                     return True
             except InvalidOperation:
                 return False
@@ -161,15 +170,49 @@ def numeric_values(obj: Any) -> Iterator[int | float]:
             yield from numeric_values(item)
 
 
-def is_bare_small_integer(token: NumberToken) -> bool:
-    """0–10 written as a plain integer ("5 targets", "2 SE")."""
-    return (
-        token.decimals == 0
-        and not token.currency
-        and not token.percent
-        and not token.has_separator
-        and 0 <= token.value <= 10
-    )
+COUNT_WORDS = frozenset(
+    "target targets season seasons method methods se ses standard sd sds year years month months "
+    "day days tool tools call calls decimal decimals place places case cases point points "
+    "parameter parameters times".split()
+)
+"""Nouns after which a 0–10 integer is a count ("5 targets", "2 SE"), not a statistic."""
+
+NEGATIVE_CUES = frozenset(
+    "negative loss losses lose loses lost pays pay paying owes owe below minus short deficit "
+    "debit outflow".split()
+)
+"""Words that make an unsigned £ amount in the same sentence a negative one ("pays £370")."""
+
+
+def is_small_count(token: NumberToken, text: str) -> bool:
+    """A 0–10 plain integer used as a count: followed by a counting noun (`COUNT_WORDS`)."""
+    if (
+        token.decimals
+        or token.currency
+        or token.percent
+        or token.has_separator
+        or not 0 <= token.value <= 10
+    ):
+        return False
+    following = re.match(r"\s*([A-Za-z]+)", text[token.span[1] :])
+    return following is not None and following.group(1).lower() in COUNT_WORDS
+
+
+def sentence_around(token: NumberToken, text: str) -> str:
+    """The sentence (or line) containing ``token``."""
+    start, end = token.span
+    left = max(text.rfind(c, 0, start) for c in ".!?\n;") + 1
+    rights = [i for i in (text.find(c, end) for c in "!?\n;") if i != -1]
+    dot = re.search(r"\.(?!\d)", text[end:])
+    if dot:
+        rights.append(end + dot.start())
+    return text[left : min(rights) if rights else len(text)]
+
+
+def has_negative_cue(token: NumberToken, text: str) -> bool:
+    """The token's sentence says the amount is negative in words (`NEGATIVE_CUES`)."""
+    words = re.findall(r"[A-Za-z]+", sentence_around(token, text).lower())
+    return any(w in NEGATIVE_CUES for w in words)
 
 
 def is_list_marker(token: NumberToken, text: str) -> bool:

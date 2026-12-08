@@ -7,11 +7,13 @@ structured outputs. Anything malformed is a recorded judge error, never a pass.
 
 import json
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from weather_pricer_mcp.evals.cases import Case
 from weather_pricer_mcp.evals.model import ModelClient, ModelRequest, response_text
+from weather_pricer_mcp.evals.transcript import ToolCall
 
 PASS_SCORE = 4
 """The lowest judge score that passes (spec decision 5)."""
@@ -24,8 +26,8 @@ You grade answers given by an AI assistant that prices HDD weather derivatives u
 tools. You do not price anything yourself.
 
 You receive the user's question, a rubric saying what a good answer does, the pricer's methods \
-document (the authority on what the methods mean and which caveats apply), and the assistant's \
-final answer.
+document (the authority on what the methods mean and which caveats apply), the tool calls the \
+assistant made (name, arguments and any error message), and the assistant's final answer.
 
 Score the answer from 1 to 5:
 5 - does everything the rubric asks; correct, clear, no misleading claim.
@@ -36,8 +38,9 @@ Score the answer from 1 to 5:
 
 Judge only against the rubric and the methods document. Do not reward length or confident tone. \
 A claim the methods document contradicts (for example averaging the methods' prices, or treating \
-the in-sample variance ratio as evidence) caps the score at 3. Do not check arithmetic on the \
-numbers quoted: that is checked separately.
+the in-sample variance ratio as evidence) caps the score at 3. Do not check the numbers \
+quoted, or whether the right tools and arguments were used: both are checked separately. Use the \
+tool calls only to understand the answer (for example, which error the pricer returned).
 
 Return a JSON object with "score" (an integer from 1 to 5) and "reason" (one or two sentences \
 naming what decided the score)."""
@@ -74,7 +77,25 @@ class JudgeResult:
     latency_s: float
 
 
-def build_judge_request(case: Case, answer: str, methods_text: str, judge_id: str) -> ModelRequest:
+def _calls_summary(tool_calls: Sequence[ToolCall]) -> str:
+    if not tool_calls:
+        return "(none)"
+    lines = []
+    for call in tool_calls:
+        line = f"- {call.name}({json.dumps(call.arguments, ensure_ascii=False, sort_keys=True)})"
+        if call.is_error:
+            line += f" -> error: {call.result_text[:300]}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def build_judge_request(
+    case: Case,
+    answer: str,
+    methods_text: str,
+    judge_id: str,
+    tool_calls: Sequence[ToolCall] = (),
+) -> ModelRequest:
     """The judge request: the fixed prompt as system, the case material in one user message.
 
     Args:
@@ -82,6 +103,8 @@ def build_judge_request(case: Case, answer: str, methods_text: str, judge_id: st
         answer: The model's final answer.
         methods_text: The ``describe_methods`` text.
         judge_id: The judge model id.
+        tool_calls: The calls the assistant made, shown as name, arguments and any error text
+            (not full results: the numbers are graded deterministically).
 
     Returns:
         The request (high effort, no tools, the score schema, no sampling parameters).
@@ -90,6 +113,7 @@ def build_judge_request(case: Case, answer: str, methods_text: str, judge_id: st
         f"<question>\n{case.question}\n</question>\n\n"
         f"<rubric>\n{case.rubric}\n</rubric>\n\n"
         f"<methods>\n{methods_text}\n</methods>\n\n"
+        f"<tool_calls>\n{_calls_summary(tool_calls)}\n</tool_calls>\n\n"
         f"<answer>\n{answer}\n</answer>"
     )
     return ModelRequest(
@@ -121,7 +145,13 @@ def _parse(text: str) -> tuple[int, str] | str:
 
 
 async def judge(
-    client: ModelClient, *, case: Case, answer: str, methods_text: str, judge_id: str
+    client: ModelClient,
+    *,
+    case: Case,
+    answer: str,
+    methods_text: str,
+    judge_id: str,
+    tool_calls: Sequence[ToolCall] = (),
 ) -> JudgeResult:
     """Asks the judge model to score ``answer``.
 
@@ -131,11 +161,12 @@ async def judge(
         answer: The model's final answer.
         methods_text: The ``describe_methods`` text.
         judge_id: The judge model id.
+        tool_calls: The calls the assistant made.
 
     Returns:
         The verdict; any failure is recorded in ``error`` with ``score`` None.
     """
-    request = build_judge_request(case, answer, methods_text, judge_id)
+    request = build_judge_request(case, answer, methods_text, judge_id, tool_calls)
     started = time.perf_counter()
     try:
         response = await client.create(request)

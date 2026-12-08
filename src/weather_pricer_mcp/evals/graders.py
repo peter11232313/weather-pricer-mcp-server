@@ -22,8 +22,9 @@ from weather_pricer_mcp.evals.judge import PASS_SCORE, JudgeResult
 from weather_pricer_mcp.evals.numbers import (
     NumberToken,
     extract_numbers,
-    is_bare_small_integer,
+    has_negative_cue,
     is_list_marker,
+    is_small_count,
     is_year_in_date_context,
     matches,
     numeric_values,
@@ -162,6 +163,10 @@ def _text_values(text: str, *, currency: bool = True) -> list[Decimal]:
     return [t.value for t in extract_numbers(text) if currency or not t.currency]
 
 
+CURRENCY_ARGS = ("tick_gbp_per_deg_c", "cap_gbp")
+"""£ arguments: only these (and £ figures in the question) exempt a £ token in an answer."""
+
+
 def traceable_values(transcript: Transcript, methods_text: str = "") -> list[int | float | Decimal]:
     """The values an answer may quote: tool results (structured and text, errors included).
 
@@ -185,20 +190,53 @@ def traceable_values(transcript: Transcript, methods_text: str = "") -> list[int
     return values
 
 
-def _exempt_values(transcript: Transcript) -> list[int | float | Decimal]:
-    values: list[int | float | Decimal] = list(_text_values(transcript.question))
+@dataclass(frozen=True)
+class _Exempt:
+    plain: list[int | float | Decimal]
+    currency: list[int | float | Decimal]
+
+
+def _exempt_values(transcript: Transcript) -> _Exempt:
+    """Values that excuse an answer number.
+
+    Plain numbers: any question number or numeric argument. £ amounts: only £ figures in the
+    question and the £ arguments (tick, cap), so "worth £400" is not excused by a strike of 400.
+    """
+    question = extract_numbers(transcript.question)
+    plain: list[int | float | Decimal] = [t.value for t in question]
+    currency: list[int | float | Decimal] = [t.value for t in question if t.currency]
     for call in transcript.tool_calls:
-        values.extend(numeric_values(call.arguments))
-    return values
+        plain.extend(numeric_values(call.arguments))
+        for name in CURRENCY_ARGS:
+            currency.extend(numeric_values(call.arguments.get(name)))
+    return _Exempt(plain, currency)
 
 
-def _is_exempt(token: NumberToken, text: str, exempt: Sequence[int | float | Decimal]) -> bool:
+def _is_exempt(token: NumberToken, text: str, exempt: _Exempt) -> bool:
+    values = exempt.currency if token.currency else exempt.plain
     return (
         is_year_in_date_context(token, text)
-        or is_bare_small_integer(token)
+        or is_small_count(token, text)
         or is_list_marker(token, text)
-        or any(matches(token, v) for v in exempt)
+        or any(matches(token, v) for v in values)
     )
+
+
+def _is_width(token: NumberToken, text: str) -> bool:
+    """A ``±`` amount: a band width, which may come from the methods text's £ examples."""
+    return text[: token.span[0]].rstrip().endswith("±")
+
+
+def _traced(
+    token: NumberToken,
+    text: str,
+    values: Sequence[int | float | Decimal],
+    methods_currency: Sequence[Decimal],
+) -> bool:
+    sign_free = not token.currency or (token.value >= 0 and has_negative_cue(token, text))
+    if any(matches(token, v, sign_free=sign_free) for v in values):
+        return True
+    return _is_width(token, text) and any(matches(token, v) for v in methods_currency)
 
 
 def grade_traceability(
@@ -218,10 +256,18 @@ def grade_traceability(
     answer = transcript.final_answer
     exempt = _exempt_values(transcript)
     values = traceable_values(transcript, methods_text)
+    methods_currency = [t.value for t in extract_numbers(methods_text) if t.currency] + [
+        t.value
+        for c in transcript.tool_calls
+        if c.name == DESCRIBE_METHODS
+        for t in extract_numbers(c.result_text)
+        if t.currency
+    ]
     reasons = [
         f"untraceable number: {token.text.strip()}"
         for token in extract_numbers(answer)
-        if not _is_exempt(token, answer, exempt) and not any(matches(token, v) for v in values)
+        if not _is_exempt(token, answer, exempt)
+        and not _traced(token, answer, values, methods_currency)
     ]
     return _result("traceability", reasons)
 

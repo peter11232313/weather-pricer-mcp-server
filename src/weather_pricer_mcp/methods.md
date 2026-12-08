@@ -22,8 +22,8 @@ or average them across methods.
   priced in closed form. The fitted σ is itself uncertain (about ±25% with 10 seasons) and the
   price does not include that. `indexSkewness` (G1) > 0 means a long tail of cold seasons, so the
   normal underprices far out-of-the-money calls (and overprices such puts); G1 < 0 the reverse. Its
-  standard error is about √(6/n) (0.77 at 10 seasons, 0.45 at 30), so only |G1| above about 1 says
-  much.
+  standard error is about √(6/n) (0.77 at 10 seasons, 0.45 at 30, 0.43 at 33), so only |G1| above
+  about 1 says much.
 - **Detrended burn (DETRENDED_BURN):** burn after shifting every past season to the temperature
   level the fitted linear trend predicts for the target season. Only present when a
   `targetSeasonYear` is given. `slopeSignificant` means |`slopeTStat`| ≥ 2, a rule of thumb, not
@@ -40,25 +40,30 @@ or average them across methods.
     95% band for simulation noise; another seed moves the price by about one standard error, and
     the same seed gives the same result on the same JVM.
   - The fitted parameters are treated as exact, including the temperature trend extrapolated to
-    the target season and σ_U. σ_U is itself uncertain: the observed season variance has a standard error of
-    about √(2/(n−1)) of its value (about 25% with 30 seasons). On London Nov–Mar that puts σ_U at
-    roughly 0.26–0.64 °C around 0.49 °C at ±1 SE, worth about ±£60–70 on the price, far more than
-    `stdErrorGbp`; a small σ_U is relatively even less certain, and σ_U tends to be estimated low.
+    the target season and σ_U. σ_U is itself uncertain: the observed season variance has a
+    standard error of about √(2/(n−1)) of its value (about 25% with 30 seasons). On London
+    Nov–Mar that puts σ_U at roughly 0.26–0.64 °C around 0.49 °C at ±1 SE; for the Nov–Mar 2024
+    OU call in the pricer's README (about £573) that is worth about ±£60–70, far more than
+    `stdErrorGbp`. A small σ_U is relatively even less certain, and σ_U tends to be estimated low.
+    σ_U widens the spread but does not move an uncapped swap's expected payoff, which is linear in
+    the index.
   - OU starts each path from the long-run distribution, so it does not use days of the season
     already observed.
   - OU uses one trend for all months, fitted on daily temperatures over calendar years; the
     detrended methods fit their own trend to the contract's months. The two can differ, so OU's
-    index mean and price can sit well apart from the others (London January 2024: OU about £347 vs
-    £461–469 for the other methods). Explain this as a difference between the trend fits, not as
+    index mean and price can sit well apart from the others (London January 2024 call, strike 400,
+    £20 a point: OU about £347 at the default 100,000 paths, or £362 ± £11 at 2,000 paths with
+    seed 42, against £460 to £470 for the other methods). Explain this as a difference between the trend fits, not as
     an error, and do not average the methods. For a season crossing the year end, the OU fit stops
     on 31 Dec of `lastSeasonYear`.
 
 ## Diagnostics worth reporting
 
 - **Variance ratio** (`ou.varianceRatio`): simulated index variance over the detrended historical
-  one. When `sigmaUC` > 0, the yearly effect is fitted on those same seasons, so a ratio near 1 is
-  almost guaranteed and is **not evidence** that the OU spread is right; only the walk-forward
-  backtest is. `varianceRatioWithinBand` (0.8–1.2) is a rough flag, not a test: with 10 seasons the
+  one. It is in-sample: the AR parameters and σ_U are fitted on those same seasons (σ_U is set
+  so the model matches the observed season variance, or 0 when the AR part already explains it),
+  so a ratio near 1 is expected and is **not evidence** that the OU spread is right; only the
+  walk-forward backtest is. `varianceRatioWithinBand` (0.8–1.2) is a rough flag, not a test: with 10 seasons the
   historical variance is itself about ±45% uncertain, and the ratio is biased up by (n−1)/(n−2)
   (12.5% at 10 seasons, 3.6% at 30). A ratio below 0.8 suggests OU call and put prices are too low.
 - **Yearly effect** (`ou.model.yearlyEffect.sigmaUC`): the size of the season-wide random shift; 0
@@ -81,8 +86,8 @@ Per method:
   outcome; lower is better.
 - **Coverage** (`coverage90` = `insideCount / targetCount`): how often the realised index fell in
   the method's 5–95% range. A method estimated from n past seasons covers less than 90% even when
-  it is right: burn about 0.81 over a typical 2001–2024 walk from 1991, the plug-in normal about
-  0.87, the detrended normal about 0.84. OU's season-level spread includes σ_U, also estimated from
+  it is right: burn about 0.81 over a typical 2001–2024 walk from 1991, detrended burn about 0.77,
+  the plug-in normal about 0.87, the detrended normal about 0.84. OU's season-level spread includes σ_U, also estimated from
   n seasons, so OU too can fall short of 90% when it is right. With 24 targets a coverage has an sd
   of about 0.06: 20/24 or fewer happens 21% of the time even for a calibrated 90% method.
 - **Paired CRPS difference** (`pairedCrpsDiffHddDegC` ± its standard error): the method's CRPS

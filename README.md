@@ -57,13 +57,45 @@ target 2024, OU seed 42): burn £460.55, normal £464.90, detrended burn £463.7
 
 ## Tests
 
-- `pytest -q`: 179 unit tests, no network; the pricer is a fake built from real recorded responses
-  (`tests/fixtures/`, re-recorded with `scripts/record_fixtures.py`).
+- `pytest -q`: unit and eval-harness tests, no network, no AWS; the pricer is a fake built from
+  real recorded responses (`tests/fixtures/`, re-recorded with `scripts/record_fixtures.py`).
 - `PRICER_URL=http://127.0.0.1:8080 pytest -q -m integration`: against a running pricer.
+
+## Evaluation (spec 002)
+A fixed set of 42 questions (`evals/cases.jsonl`, 7 in each of six categories: tool use, numeric
+fidelity, explanation, caveats, backtest reading, guardrails) is put to Claude on Amazon Bedrock,
+which answers by calling this server's tools against the real pricer. Each answer is graded:
+
+| Grader | Passes when |
+| --- | --- |
+| Trajectory | the expected tools were called with the right arguments, and no forbidden tool was |
+| Traceability | every number in the answer appears in a tool result (rounding allowed), or is exempt (numbers from the question, tool arguments, years, 0-10, labels) |
+| Mentions | required terms (with synonyms) are present and known-wrong claims are absent |
+| Refusal | for out-of-scope or failing requests: no invented amount, and a clear decline |
+| Judge | a different model (Claude Opus 5.5) scores the answer 4 or 5 out of 5 against the case rubric and `describe_methods` |
+
+A case passes when every check passes and the outcome is a finished answer. The model under test
+is Claude Sonnet 5.5 at effort `medium`; the judge runs at `high`. These models take no sampling
+parameters, so runs vary: `--repeats 3` gives each case's pass count out of 3 and the spread.
+
+Run it (needs the `[evals]` extra, AWS credentials with Bedrock access to both models, and the
+pricer running):
+```bash
+pip install -e ".[dev,evals]"
+export AWS_PROFILE=<profile> AWS_REGION=<region> PRICER_URL=http://127.0.0.1:8080
+python -m weather_pricer_mcp.evals run --only tu-cities gr-paris --repeats 1   # smoke test
+python -m weather_pricer_mcp.evals run --repeats 3                              # baseline
+```
+Results go to `evals/results/<time>-<model>/` (git-ignored): `transcripts.jsonl` and
+`summary.md` (pass rates per category and case, failures by grader, tokens, latency p50/p95, a
+cost estimate from `evals/prices.toml`, judge-human agreement). Chosen baselines are committed
+under `evals/reports/`. CI never calls a model.
+
+Baseline: _not yet run._
 
 ## Roadmap
 1. **MCP server** over `/cities`, `/price`, `/backtest` (spec 001).
-2. **Evaluation set**: known-good questions and answers, model-graded answers, retrieval scores.
+2. **Evaluation set** (spec 002): graded questions on Bedrock; retrieval scores come with step 3.
 3. **Agent and retrieval**: LangGraph agent, LlamaIndex retrieval over specs and decisions; a Dify
    version alongside.
 4. **Cloud**: container, Terraform, AWS (ECS and Bedrock).
@@ -73,7 +105,7 @@ target 2024, OU seed 42): burn £460.55, normal £464.90, detrended burn £463.7
 ## Development
 ```bash
 python -m venv .venv && . .venv/Scripts/activate   # Windows Git Bash; or .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,evals]"
 ruff check . && ruff format --check . && mypy && pytest -q
 ```
 CI runs the same checks with `uv` on every push and pull request.
