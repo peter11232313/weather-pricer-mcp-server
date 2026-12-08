@@ -231,7 +231,8 @@ async def calibrate(
         The result; a judge error is recorded on its row and counts as a disagreement.
 
     Raises:
-        EvalConfigError: There are no entries, or some are unscored (all their ids named);
+        EvalConfigError: There are no entries, some are unscored (all their ids named), or an
+            entry names a case not in ``cases``;
             raised before any model call.
     """
     if not entries:
@@ -242,6 +243,9 @@ async def calibrate(
             f"unscored calibration entries (write their human_score first): {', '.join(unscored)}"
         )
     by_id = {c.id: c for c in cases}
+    missing = [f"{e.id} -> {e.case_id}" for e in entries if e.case_id not in by_id]
+    if missing:
+        raise EvalConfigError(f"calibration entries name unknown cases: {', '.join(missing)}")
     rows: list[CalibrationRow] = []
     for entry in entries:
         case = by_id[entry.case_id]

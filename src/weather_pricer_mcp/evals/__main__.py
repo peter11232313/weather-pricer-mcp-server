@@ -316,27 +316,31 @@ def _main_calibrate(args: argparse.Namespace, bedrock: ModuleType) -> int:
     try:
         cases = load_cases(args.cases)
         entries = load_calibration(args.calibration, cases)
+        if not entries:
+            raise EvalConfigError(f"{args.calibration} has no entries: nothing to calibrate")
         unscored = unscored_ids(entries)
         if unscored:
             raise EvalConfigError(
                 f"write the human_score of these calibration entries first: {', '.join(unscored)}"
             )
+        # Hashed now: the report must name the file that was judged, even if it changes later.
+        file_sha256 = hashlib.sha256(args.calibration.read_bytes()).hexdigest()
         aws = bedrock.bedrock_preflight(os.environ)
         out = args.out or _default_out(args.judge, "calibrate")
         _prepare_out(out)
-    except EvalError as e:
+    except (EvalError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     methods = read_methods_text()
     client = bedrock.client_from_settings(aws)
     print(f"judging {len(entries)} calibration answers with {args.judge}", file=sys.stderr)
     result = anyio.run(_calibrate, entries, cases, client, methods, args.judge)
-    result = replace(
-        result,
-        calibration_sha256=hashlib.sha256(args.calibration.read_bytes()).hexdigest(),
-        server_sha=_server_sha(),
-    )
-    write_calibration(out, result)
+    result = replace(result, calibration_sha256=file_sha256, server_sha=_server_sha())
+    try:
+        write_calibration(out, result)
+    except OSError as e:
+        print(f"error: could not write {out / 'calibration.md'}: {e}", file=sys.stderr)
+        return 1
     verdict = "trusted" if result.trusted else "NOT TRUSTED"
     print(
         f"judge within ±1 on {result.within_one}/{result.n} ({verdict}); "

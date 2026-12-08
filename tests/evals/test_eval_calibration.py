@@ -566,3 +566,13 @@ def test_calibration_result_with_no_rows_is_not_trusted() -> None:
     )
 
     assert result.trusted is False
+
+
+@pytest.mark.anyio
+async def test_calibrate_entry_with_unknown_case_raises_naming_it_before_any_request() -> None:
+    client = ScriptedModelClient([_verdict(4)])
+
+    with pytest.raises(EvalConfigError, match="cal-0 -> nope"):
+        await _calibrate(_entries([4], case_id="nope"), client)
+
+    assert client.requests == []

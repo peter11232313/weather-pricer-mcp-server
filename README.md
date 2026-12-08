@@ -95,7 +95,8 @@ committed under `evals/reports/`. CI never calls a model.
 
 **Judge calibration.** `evals/calibration.jsonl` holds 10 fixed answers to cases (good, flawed
 and wrong on purpose), each with the owner's 1-5 score (`human_score`, `null` until scored). Score
-them by hand, then:
+them by hand (before reading the intended labels in DEVELOPMENT-LOG 3.13, so they do not anchor
+you), then:
 ```bash
 python -m weather_pricer_mcp.evals calibrate        # no pricer needed; about US$0.50
 ```

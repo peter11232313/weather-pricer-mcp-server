@@ -166,7 +166,8 @@ Out:
     latency;
   - the judge–human agreement on the calibration cases is stated;
   - every failure is listed with the grader that failed it.
-- [ ] ruff, mypy strict and pytest green with no network. README "Evaluation" section: how to run,
+- [ ] (Superseded by amendment A's merge gate below; the README baseline table is filled in the
+  paid phase.) ruff, mypy strict and pytest green with no network. README "Evaluation" section: how to run,
   what is graded, the baseline table. CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated.
 
 ## Decisions (owner, 2026-12-08)
@@ -258,6 +259,6 @@ answer, and answers vary from run to run.
 - [x] **Case model.** `human_score` is gone; a case containing it is rejected as an unknown field.
   The old test that needed 10 `human_score` cases is replaced by the two calibration-file tests.
   This is a deliberate change to an existing test, approved with this amendment.
-- [ ] ruff, mypy strict and pytest green with no network: **the merge gate.** README, CHANGELOG,
+- [x] ruff, mypy strict and pytest green with no network: **the merge gate.** README, CHANGELOG,
   PROGRESS and DEVELOPMENT-LOG updated.
 - Deferred to the paid phase: the live baseline, and a calibrate run on the owner's scores.

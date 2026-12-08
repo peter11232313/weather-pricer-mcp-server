@@ -207,3 +207,27 @@ def test_cli_calibrate_offline_writes_calibration_md_without_a_pricer(
     md = (out / "calibration.md").read_text(encoding="utf-8")
     assert "1/2" in md  # within ±1: the score of 2 against the owner's 4 is outside
     assert "cal-2" in md
+
+
+@pytest.mark.usefixtures("fake_aws")
+def test_cli_calibrate_empty_file_exits_1_before_aws_or_any_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Code review of amendment A: an empty file must not reach the AWS preflight.
+    from weather_pricer_mcp.evals import bedrock
+
+    def never(*args: object) -> object:
+        raise AssertionError("AWS must not be touched for an empty calibration file")
+
+    monkeypatch.setattr(bedrock, "bedrock_preflight", never)
+    monkeypatch.setattr(bedrock, "client_from_settings", never)
+    cases, calibration = _calibration_files(tmp_path, [])
+    out = tmp_path / "out"
+
+    code = main(
+        ["calibrate", "--cases", str(cases), "--calibration", str(calibration), "--out", str(out)]
+    )
+
+    assert code == 1
+    assert "no entries" in capsys.readouterr().err
+    assert not out.exists()
