@@ -122,3 +122,88 @@ async def test_grade_and_judge_skips_the_judge_for_runs_that_did_not_answer() ->
     assert results[0].judge.skipped
     assert not results[0].passed
     assert results[1].judge.score == 5
+
+
+# --- calibrate (spec 002 amendment A) -------------------------------------------------------
+
+
+def _calibration_files(tmp_path: Path, scores: list[int | None]) -> tuple[Path, Path]:
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text(json.dumps({**BASE_CASE, "id": "c1"}) + "\n", encoding="utf-8")
+    calibration = tmp_path / "calibration.jsonl"
+    lines = [
+        json.dumps({"id": f"cal-{i}", "case_id": "c1", "answer": "No price.", "human_score": s})
+        for i, s in enumerate(scores, start=1)
+    ]
+    calibration.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return cases, calibration
+
+
+@pytest.mark.usefixtures("fake_aws")
+def test_cli_calibrate_unscored_entry_exits_1_naming_ids_before_any_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from weather_pricer_mcp.evals import bedrock
+
+    def no_client(settings: object) -> object:
+        raise AssertionError("the client must not be built when entries are unscored")
+
+    monkeypatch.setattr(bedrock, "client_from_settings", no_client)
+    cases, calibration = _calibration_files(tmp_path, [4, None, None])
+    out = tmp_path / "out"
+
+    code = main(
+        [
+            "calibrate",
+            "--cases",
+            str(cases),
+            "--calibration",
+            str(calibration),
+            "--out",
+            str(out),
+        ]
+    )
+
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "cal-2" in err
+    assert "cal-3" in err
+    assert "cal-1" not in err
+    assert not out.exists()
+
+
+@pytest.mark.usefixtures("fake_aws")
+def test_cli_calibrate_offline_writes_calibration_md_without_a_pricer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eval_support import JUDGE_ID, ScriptedModelClient, text_response
+
+    from weather_pricer_mcp.evals import bedrock
+
+    monkeypatch.setenv("PRICER_URL", "http://127.0.0.1:9")  # nothing listens: no pricer needed
+    verdicts = ['{"score": 4, "reason": "ok"}', '{"score": 2, "reason": "off by two"}']
+    client = ScriptedModelClient([text_response(v) for v in verdicts])
+    monkeypatch.setattr(bedrock, "client_from_settings", lambda settings: client)
+    cases, calibration = _calibration_files(tmp_path, [4, 4])
+    out = tmp_path / "out"
+
+    code = main(
+        [
+            "calibrate",
+            "--cases",
+            str(cases),
+            "--calibration",
+            str(calibration),
+            "--judge",
+            JUDGE_ID,
+            "--out",
+            str(out),
+        ]
+    )
+
+    assert code == 0
+    assert len(client.requests) == 2
+    assert all(r.model == JUDGE_ID for r in client.requests)
+    md = (out / "calibration.md").read_text(encoding="utf-8")
+    assert "1/2" in md  # within ±1: the score of 2 against the owner's 4 is outside
+    assert "cal-2" in md

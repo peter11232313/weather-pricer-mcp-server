@@ -17,7 +17,6 @@ from weather_pricer_mcp.evals.judge import JudgeResult
 from weather_pricer_mcp.evals.model import ModelRequest, ModelResponse
 from weather_pricer_mcp.evals.report import CaseResult, PriceTable, RunMeta, load_prices
 from weather_pricer_mcp.evals.transcript import Outcome, ToolCall, Transcript
-
 from weather_pricer_mcp.schemas import (
     BacktestRequest,
     BacktestResponse,
@@ -259,7 +258,6 @@ def case_result(
     repeat: int = 1,
     failed_grader: str | None = None,
     judge_score: int | None = 5,
-    human_score: int | None = None,
     latency_s: float = 1.0,
     input_tokens: int = 0,
     output_tokens: int = 0,
@@ -267,7 +265,7 @@ def case_result(
     judge_output_tokens: int = 0,
 ) -> CaseResult:
     """A graded case result; ``failed_grader`` names the one deterministic grader that failed."""
-    case = make_case(id=case_id, category=category, human_score=human_score)
+    case = make_case(id=case_id, category=category)
     transcript = make_transcript(
         case.question,
         "answer",

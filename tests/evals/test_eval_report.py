@@ -1,4 +1,7 @@
-"""Spec 002 "Report" and "Judge calibration": summary numbers, summary.md and the run files."""
+"""Spec 002 "Report": summary numbers, summary.md and the run files.
+
+Judge calibration moved to the `calibrate` command (amendment A); see test_eval_calibration.py.
+"""
 
 import json
 from pathlib import Path
@@ -153,33 +156,20 @@ def test_summary_md_states_models_efforts_region_repeats_and_versions(tmp_path: 
     assert any("epeats" in line and "3" in line for line in md.splitlines())
 
 
-# --- judge calibration -----------------------------------------------------------------------
+# --- judge calibration (amendment A: its own command) ----------------------------------------
 
 
-def _calibration(disagreements: int) -> list[CaseResult]:
-    # 10 calibration cases; the first `disagreements` judge scores are 2 away from the human's.
-    return [
-        case_result(f"cal-{i}", judge_score=2 if i < disagreements else 4, human_score=4)
-        for i in range(10)
-    ]
+def test_summary_md_points_to_calibrate_and_has_no_calibration_numbers(tmp_path: Path) -> None:
+    results = [case_result("a", judge_score=4), case_result("b", judge_score=2, passed=False)]
 
-
-def test_summary_md_calibration_two_of_ten_disagreeing_is_trusted(tmp_path: Path) -> None:
-    summary = summarise(_calibration(2), make_meta(), load_prices_file(tmp_path))
-
+    summary = summarise(results, make_meta(), load_prices_file(tmp_path))
     md = render_summary_md(summary)
 
-    assert "8/10" in md  # within +-1 and exact are both 8 of 10
-    assert "not trusted" not in md.lower()
-
-
-def test_summary_md_calibration_three_of_ten_disagreeing_is_not_trusted(tmp_path: Path) -> None:
-    summary = summarise(_calibration(3), make_meta(), load_prices_file(tmp_path))
-
-    md = render_summary_md(summary)
-
-    assert "7/10" in md
-    assert "not trusted" in md.lower()
+    assert not hasattr(summary, "calibration")
+    assert "calibrate" in md
+    assert "calibration.md" in md
+    for gone in ("within ±1", "Judge vs owner", "owner score", "not trusted"):
+        assert gone.lower() not in md.lower(), gone
 
 
 # --- result lines and the run directory -----------------------------------------------------
@@ -230,28 +220,23 @@ def test_write_run_writes_transcripts_jsonl_and_summary_md_atomically(tmp_path: 
     assert leftovers == []
 
 
-def _not_judged(case_id: str, human_score: int | None = None) -> CaseResult:
+def _not_judged(case_id: str) -> CaseResult:
     from dataclasses import replace
 
     from weather_pricer_mcp.evals.judge import JudgeResult
     from weather_pricer_mcp.evals.transcript import Outcome
 
-    base = case_result(case_id, passed=False, human_score=human_score)
+    base = case_result(case_id, passed=False)
     transcript = base.transcript.model_copy(update={"outcome": Outcome.MODEL_ERROR})
     return replace(base, transcript=transcript, judge=JudgeResult.not_judged())
 
 
-def test_not_judged_runs_are_not_judge_failures_or_calibration_disagreements(
-    tmp_path: Path,
-) -> None:
-    results = [_not_judged("a", human_score=4), case_result("b", human_score=4, judge_score=4)]
+def test_not_judged_runs_are_not_judge_failures(tmp_path: Path) -> None:
+    results = [_not_judged("a"), case_result("b", judge_score=4)]
 
     summary = summarise(results, make_meta(), load_prices_file(tmp_path))
 
     assert summary.grader_failures.get("judge", 0) == 0
-    assert summary.calibration is not None
-    assert summary.calibration.n == 1
-    assert summary.calibration.within_one == 1
     (failure,) = summary.failures
     assert not any(r.startswith("judge") for r in failure[2])
     assert results[0].to_result_line()["graders"]["judge"]["skipped"] is True

@@ -77,7 +77,6 @@ def test_case_spec_example_loads_with_every_constraint_form(tmp_path: Path) -> N
     assert case.category == Category("numeric")
     assert case.refuse is False
     assert case.pricer_fault is None
-    assert case.human_score is None
     assert [c.name for c in case.expect_tools] == ["price_contract"]
 
 
@@ -90,14 +89,12 @@ def test_case_allowed_set_constraint_and_synonym_terms_load(tmp_path: Path) -> N
         must_not=[["average of the methods", "averaged price"]],
         refuse=True,
         pricer_fault="down",
-        human_score=4,
     )
 
     (case,) = load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))
 
     assert case.refuse is True
     assert case.pricer_fault == "down"
-    assert case.human_score == 4
     assert case.forbid_tools == ["run_backtest"]
 
 
@@ -136,7 +133,8 @@ def test_case_is_frozen() -> None:
         (_without("rubric", id="bad-rubric"), ["bad-rubric", "rubric"]),
         (_line(id="bad-category", category="trivia"), ["bad-category", "category"]),
         (_line(id="bad-fault", pricer_fault="slow"), ["bad-fault", "pricer_fault"]),
-        (_line(id="bad-score", human_score=6), ["bad-score", "human_score"]),
+        # Amendment A: human_score left the case model (calibration is on fixed answers).
+        (_line(id="old-score", human_score=4), ["old-score", "human_score"]),
         (
             _line(id="bad-tool", expect_tools=[{"name": "get_weather", "args": {}}]),
             ["bad-tool", "expect_tools"],
@@ -195,13 +193,6 @@ def test_cases_file_has_at_least_36_cases_and_5_per_category() -> None:
     counts = Counter(c.category for c in cases)
     for category in Category:
         assert counts[category] >= 5, f"{category.value}: {counts[category]} cases"
-
-
-def test_cases_file_has_calibration_cases_with_human_scores() -> None:
-    # Spec 002 "Judge calibration": about 10 cases carry an owner-written score.
-    cases = load_cases(CASES_FILE)
-
-    assert sum(c.human_score is not None for c in cases) >= 10
 
 
 @pytest.mark.anyio
