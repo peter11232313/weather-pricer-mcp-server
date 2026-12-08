@@ -327,8 +327,8 @@ def test_traceability_negative_swap_price_quoted_as_positive_fails() -> None:
     [
         "The burn expected payoff is -£369.66.",
         "The burn expected payoff is £−370.",
-        "By burn the long pays £370 on average.",
         "The expected payoff is negative: £369.66 by burn.",
+        "By burn the long has an expected loss of £370.",
     ],
 )
 def test_traceability_negative_swap_price_with_sign_or_cue_passes(answer: str) -> None:
@@ -337,6 +337,23 @@ def test_traceability_negative_swap_price_with_sign_or_cue_passes(answer: str) -
     result = _grade(answer, [call])
 
     assert result.passed, _reasons(result)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "By burn the long pays £370 on average.",
+        "The swap is worth £369.66, and the long pays out when the index is above 1,900.",
+        "Burn gives £369.66, with the index below the strike.",
+    ],
+)
+def test_traceability_ambiguous_words_do_not_excuse_a_wrong_sign(answer: str) -> None:
+    # Quant review round 2: "pays" and "below" also appear in sentences about positive payoffs.
+    call = tool_call("price_contract", MINIMAL_ARGS, structured=SWAP_RESULT)
+
+    result = _grade(answer, [call], question="Price the London Nov-Mar swap at strike 1,900.")
+
+    assert not result.passed
 
 
 def test_traceability_strike_does_not_excuse_a_currency_amount() -> None:
@@ -364,11 +381,16 @@ def test_traceability_small_integer_without_counting_noun_is_checked(answer: str
     assert "0" in _reasons(result)
 
 
-def test_traceability_methods_currency_width_with_plus_minus_passes() -> None:
-    methods = "sigma U is worth about ±£60–70 on the price."
+def test_traceability_methods_currency_example_only_in_a_sigma_u_sentence() -> None:
+    # Quant review round 2: methods-text £ figures illustrate σ_U's effect; elsewhere they would
+    # let an example pass as a price.
+    methods = "That range of σ_U moves the price to roughly £450 to £680."
 
-    ok = _grade("Burn is £460.55; sigma U uncertainty is worth about ±£60.", methods_text=methods)
-    bad = _grade("Burn is £460.55; another price is £60.", methods_text=methods)
+    ok = _grade(
+        "Burn is £460.55. Within sigma U's uncertainty the price could be £450 to £680.",
+        methods_text=methods,
+    )
+    bad = _grade("Burn is £460.55; another price is £680.", methods_text=methods)
 
     assert ok.passed, _reasons(ok)
     assert not bad.passed

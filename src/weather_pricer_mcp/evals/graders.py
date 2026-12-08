@@ -28,6 +28,7 @@ from weather_pricer_mcp.evals.numbers import (
     is_year_in_date_context,
     matches,
     numeric_values,
+    sentence_around,
 )
 from weather_pricer_mcp.evals.transcript import Outcome, ToolCall, Transcript
 
@@ -222,9 +223,13 @@ def _is_exempt(token: NumberToken, text: str, exempt: _Exempt) -> bool:
     )
 
 
-def _is_width(token: NumberToken, text: str) -> bool:
-    """A ``±`` amount: a band width, which may come from the methods text's £ examples."""
-    return text[: token.span[0]].rstrip().endswith("±")
+SIGMA_U_TERMS = ("σ_u", "σu", "sigma u", "sigma_u", "sigmauc", "yearly effect")
+
+
+def _about_sigma_u(token: NumberToken, text: str) -> bool:
+    """The amount's sentence is about σ_U, whose £ sensitivity example is in the methods text."""
+    sentence = _normalise(sentence_around(token, text))
+    return any(term in sentence for term in SIGMA_U_TERMS)
 
 
 def _traced(
@@ -236,7 +241,7 @@ def _traced(
     sign_free = not token.currency or (token.value >= 0 and has_negative_cue(token, text))
     if any(matches(token, v, sign_free=sign_free) for v in values):
         return True
-    return _is_width(token, text) and any(matches(token, v) for v in methods_currency)
+    return _about_sigma_u(token, text) and any(matches(token, v) for v in methods_currency)
 
 
 def grade_traceability(

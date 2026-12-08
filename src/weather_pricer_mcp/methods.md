@@ -42,11 +42,12 @@ or average them across methods.
   - The fitted parameters are treated as exact, including the temperature trend extrapolated to
     the target season and σ_U. σ_U is itself uncertain: the observed season variance has a
     standard error of about √(2/(n−1)) of its value (about 25% with 30 seasons). On London
-    Nov–Mar that puts σ_U at roughly 0.26–0.64 °C around 0.49 °C at ±1 SE; for the Nov–Mar 2024
-    OU call in the pricer's README (about £573) that is worth about ±£60–70, far more than
-    `stdErrorGbp`. A small σ_U is relatively even less certain, and σ_U tends to be estimated low.
-    σ_U widens the spread but does not move an uncapped swap's expected payoff, which is linear in
-    the index.
+    Nov–Mar that puts σ_U at roughly 0.26–0.64 °C around 0.49 °C at ±1 SE. For the London
+    Nov–Mar 2024 call, strike 1,800, £20 a point, fitted on 1991–2023 (OU about £573), that range
+    of σ_U moves the price to roughly £450 to £680, far more than `stdErrorGbp`. A small σ_U is
+    relatively even less certain, and σ_U tends to be estimated low. σ_U widens the spread but
+    barely moves an uncapped swap's expected payoff (only through days near the 18 °C base, where
+    the daily HDD bends).
   - OU starts each path from the long-run distribution, so it does not use days of the season
     already observed.
   - OU uses one trend for all months, fitted on daily temperatures over calendar years; the

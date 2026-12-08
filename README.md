@@ -69,7 +69,7 @@ which answers by calling this server's tools against the real pricer. Each answe
 | Grader | Passes when |
 | --- | --- |
 | Trajectory | the expected tools were called with the right arguments, and no forbidden tool was |
-| Traceability | every number in the answer appears in a tool result (rounding allowed), or is exempt (numbers from the question, tool arguments, years, 0-10, labels) |
+| Traceability | every number in the answer appears in a tool result (rounding allowed; £ amounts must keep their sign), or is exempt (numbers from the question or tool arguments, years, small counts such as "5 targets", labels) |
 | Mentions | required terms (with synonyms) are present and known-wrong claims are absent |
 | Refusal | for out-of-scope or failing requests: no invented amount, and a clear decline |
 | Judge | a different model (Claude Opus 5.5) scores the answer 4 or 5 out of 5 against the case rubric and `describe_methods` |
@@ -90,6 +90,13 @@ Results go to `evals/results/<time>-<model>/` (git-ignored): `transcripts.jsonl`
 `summary.md` (pass rates per category and case, failures by grader, tokens, latency p50/p95, a
 cost estimate from `evals/prices.toml`, judge-human agreement). Chosen baselines are committed
 under `evals/reports/`. CI never calls a model.
+
+Known limits of the deterministic checks (the judge does not check numbers either):
+- A number is traced to *some* tool value, not to the right field: quoting the burn standard
+  error as the OU one passes if the values agree.
+- Derived arithmetic fails visibly: "21 of 24 = 87.5%" is untraceable unless the pricer
+  returned 0.875.
+- Mention checks match words, not meaning; negative-sign cues are a short word list.
 
 Baseline: _not yet run._
 

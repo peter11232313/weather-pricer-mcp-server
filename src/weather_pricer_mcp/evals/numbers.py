@@ -177,11 +177,11 @@ COUNT_WORDS = frozenset(
 )
 """Nouns after which a 0–10 integer is a count ("5 targets", "2 SE"), not a statistic."""
 
-NEGATIVE_CUES = frozenset(
-    "negative loss losses lose loses lost pays pay paying owes owe below minus short deficit "
-    "debit outflow".split()
-)
-"""Words that make an unsigned £ amount in the same sentence a negative one ("pays £370")."""
+NEGATIVE_CUES = frozenset("negative minus loss losses deficit debit outflow".split())
+"""Unambiguous words that make a nearby unsigned £ amount negative ("a loss of £370").
+
+Words like "pays" or "below" are left out: they also appear in correct sentences about a positive
+payoff ("the long pays out when the index is above the strike")."""
 
 
 def is_small_count(token: NumberToken, text: str) -> bool:
@@ -198,21 +198,29 @@ def is_small_count(token: NumberToken, text: str) -> bool:
     return following is not None and following.group(1).lower() in COUNT_WORDS
 
 
-def sentence_around(token: NumberToken, text: str) -> str:
-    """The sentence (or line) containing ``token``."""
+_SENTENCE_END = re.compile(r"[!?\n;]|\.(?!\d)")
+
+
+def _sentence_bounds(token: NumberToken, text: str) -> tuple[int, int]:
     start, end = token.span
-    left = max(text.rfind(c, 0, start) for c in ".!?\n;") + 1
-    rights = [i for i in (text.find(c, end) for c in "!?\n;") if i != -1]
-    dot = re.search(r"\.(?!\d)", text[end:])
-    if dot:
-        rights.append(end + dot.start())
-    return text[left : min(rights) if rights else len(text)]
+    lefts = [m.end() for m in _SENTENCE_END.finditer(text, 0, start)]
+    right = _SENTENCE_END.search(text, end)
+    return (lefts[-1] if lefts else 0, right.start() if right else len(text))
+
+
+def sentence_around(token: NumberToken, text: str) -> str:
+    """The sentence (or line) containing ``token``; a decimal point does not end a sentence."""
+    left, right = _sentence_bounds(token, text)
+    return text[left:right]
 
 
 def has_negative_cue(token: NumberToken, text: str) -> bool:
-    """The token's sentence says the amount is negative in words (`NEGATIVE_CUES`)."""
-    words = re.findall(r"[A-Za-z]+", sentence_around(token, text).lower())
-    return any(w in NEGATIVE_CUES for w in words)
+    """A `NEGATIVE_CUES` word within 3 words before the amount (same sentence) or right after."""
+    left, right = _sentence_bounds(token, text)
+    start, end = token.span
+    before = re.findall(r"[A-Za-z]+", text[left:start].lower())[-3:]
+    after = re.findall(r"[A-Za-z]+", text[end:right].lower())[:1]
+    return any(w in NEGATIVE_CUES for w in (*before, *after))
 
 
 def is_list_marker(token: NumberToken, text: str) -> bool:
