@@ -15,11 +15,13 @@ _Last updated: 2026-12-09_
   - 42 cases (7 per category), checked against the pricer jar;
   - amendment A: judge calibration on 10 fixed answers (`evals/calibration.jsonl`) and a
     `calibrate` command; the live baseline is deferred to the paid phase;
+  - owner's scores in `evals/calibration.jsonl` (2026-12-09): the four wrong-on-purpose answers
+    (cal-02, 03, 05, 07) 1, the rest 4;
   - quant review and code review PASS on the harness; all tests green.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 002: reviews of amendment A, then the PR.
-2. Owner, any time (free): score the 10 answers in `evals/calibration.jsonl` (1-5).
+1. Spec 002: PR open; merge after CI is green.
+2. (Done 2026-12-09) Owner's calibration scores.
 3. Spec 003 — local model backend (Ollama) and a `--no-judge` run, so evals run end to end free.
 4. Agent and retrieval (LangGraph, LlamaIndex; Dify self-hosted) against the local model.
 5. Observability (OpenTelemetry, local Grafana).
