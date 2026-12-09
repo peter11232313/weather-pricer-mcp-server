@@ -1,7 +1,6 @@
 # 003 — Local model backend (Ollama) and runs without a judge
 
-_Status: draft for the owner's review (2026-12-09). Nothing is built until the open questions are
-answered._
+_Status: approved by the owner (2026-12-09); decisions below. Ready for /new-feature._
 
 ## Why
 The free-first roadmap (DEVELOPMENT-LOG 3.12) puts every paid call into one phase at the end. Until
@@ -20,7 +19,8 @@ In:
   shape and back. So the runner, graders and report do not change.
 - **`--provider {bedrock,ollama}`** on `run`, default `bedrock` (unchanged behaviour). Also:
   - `--ollama-url`, default `http://localhost:11434`, or `OLLAMA_HOST` when set;
-  - `--request-timeout` in seconds, default 600, because CPU inference is slow.
+  - `--request-timeout` in seconds, default 600, because CPU inference is slow;
+  - `--seed`, default 42 (decision 3).
 - **`--no-judge`** on `run`, for any provider. No judge model is called; every result gets
   `JudgeResult.not_judged()`. Today `case_passed` fails such a result because it has no score,
   so in this mode the pass rule becomes "answered and every deterministic grader
@@ -31,7 +31,7 @@ In:
   - the model does not report tool support (`/api/show` capabilities, when present).
 - **Run metadata for reproducibility**, in `summary.md`:
   - the provider, the Ollama version (`/api/version`) and the model's digest (`/api/show`);
-  - the sampling options sent (see open question 3);
+  - the sampling options sent (`temperature`, `seed`; decision 3);
   - "judge: none (deterministic-only)" when `--no-judge` is used.
 - **Cost:** a local run reports "cost: none (local)", not "unknown" or US$0.00 from the price
   table. Wall-clock latency is reported as now.
@@ -41,17 +41,16 @@ In:
   result does and does not show.
 
 Out:
-- A local **judge**, unless the owner chooses otherwise (open question 4). The judge is trusted
-  only after `calibrate` passes; a local judge would need its own calibration run.
+- A local **judge** (decision 4). The judge is trusted only after `calibrate` passes; a local
+  judge would need its own calibration run.
 - `calibrate` on Ollama (follows from the above).
-- Ollama's Anthropic-compatible and OpenAI-compatible endpoints as the transport (open
-  question 2 says why the native one is proposed).
+- Ollama's Anthropic-compatible and OpenAI-compatible endpoints as the transport (decision 2).
 - Running Ollama in CI. CI stays offline: unit tests use `httpx.MockTransport`.
 - Any change to the cases, graders, pass rule for judged runs, or the MCP server.
 - Docker or compose files for Ollama (the cloud-as-code step owns containers).
 
 ## Inputs & outputs
-Command (example; the model name is a placeholder until open question 1 is answered):
+Command (`<model>` is the tool-calling model chosen in step 0, decision 1):
 ```bash
 ollama pull <model>
 python -m weather_pricer_mcp.evals run --provider ollama --model <model> --no-judge --repeats 1
@@ -68,16 +67,17 @@ Request mapping (neutral → Ollama `/api/chat`):
 | `tool_result` blocks (one user turn) | one `{"role": "tool", "tool_name": ..., "content": ...}` per result, in order |
 | `tools` (`name`, `description`, `input_schema`) | `[{"type": "function", "function": {"name", "description", "parameters"}}]` |
 | `max_tokens` | `options.num_predict` |
+| (none: local only) | `options.temperature = 0`, `options.seed = --seed` (decision 3) |
 | `effort` | not sent; recorded in metadata as "n/a (ollama)" |
-| `output_schema` | `format` (only used by a judge; out of scope unless question 4 changes it) |
+| `output_schema` | not sent: only a judge uses it, and a local judge is out of scope (decision 4) |
 
 Response mapping (Ollama → `ModelResponse`):
 - `message.content` → one `text` block, when it is not empty.
 - Each `message.tool_calls[i]` → a `tool_use` block. Ollama gives no call ids, so the client
   assigns `ollama-<turn>-<i>`, which is deterministic. Arguments are kept exactly as received:
   the server's strict schemas, not the client, decide whether they are valid.
-- `message.thinking`, if present, → a `thinking` block. It is kept in the transcript and not
-  sent back (open question 5).
+- `message.thinking`, if present, → a `thinking` block. It is kept in the transcript for
+  debugging, is not sent back on the next turn, and is not graded (decision 5).
 - `stop_reason`: `tool_use` if there are tool calls; otherwise `max_tokens` when
   `done_reason == "length"`; otherwise `end_turn`.
 - `input_tokens` / `output_tokens` ← `prompt_eval_count` / `eval_count` (0 when absent).
@@ -91,12 +91,15 @@ Ollama's `error` text. It never retries silently. A timeout names `--request-tim
   question, assistant text plus one `price_contract` `tool_use`, a user `tool_result`), when the
   client builds the Ollama body, then it equals a committed fixture exactly: one system, one user,
   one assistant with one `tool_calls` entry, one `tool` message; tools in function form;
-  `stream: false`; `options.num_predict` = `max_tokens`; no `effort` key.
+  `stream: false`; `options` = `{num_predict: max_tokens, temperature: 0, seed: 42}`; no `effort`
+  and no `format` key.
 - [ ] **Conversion, response.** Given a recorded `/api/chat` response with two tool calls and
   empty content, then `ModelResponse` has `stop_reason="tool_use"`, two `tool_use` blocks with ids
   `ollama-1-0` and `ollama-1-1`, the arguments unchanged, and the token counts from
   `prompt_eval_count`/`eval_count`. Given `done_reason: "length"` and no tool calls, then
-  `stop_reason="max_tokens"`.
+  `stop_reason="max_tokens"`. Given `message.thinking`, then a `thinking` block is in the
+  response, and the next turn's request carries the assistant's text and tool calls but not the
+  thinking.
 - [ ] **End to end with a fake Ollama.** Given `httpx.MockTransport` playing Ollama (one tool call,
   then a final answer quoting £460.55) and the fixture pricer, when one case runs with
   `--provider ollama --no-judge`, then the transcript holds the real `price_contract` result, the
@@ -115,34 +118,32 @@ Ollama's `error` text. It never retries silently. A timeout names `--request-tim
   import-isolation test pattern), `run --provider ollama --no-judge` gets past argument parsing
   and preflight. The same run with `--provider bedrock` still exits 1, naming the extra.
 - [ ] **Metadata.** `summary.md` of an Ollama run names the provider, the Ollama version, the
-  model digest, the options sent, and "cost: none (local)".
+  model digest, the options sent (`temperature: 0`, the seed), and "cost: none (local)".
 - [ ] **Integration (manual, `-m ollama`, not in CI).** Against a real Ollama, the jar pricer and
   the owner's chosen model, the smoke subset (`--only`, one case per category) runs to a
   `summary.md`. The result is committed under `evals/reports/` as a **local smoke result**, not a
-  baseline, with the hardware and the wall-clock time.
+  baseline, with the hardware and the wall-clock time. Repeatability: two runs with the same seed
+  on the same machine, Ollama version and model digest are compared, and any difference is
+  reported, not hidden.
 - [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
   README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated.
 
-## Open questions (owner)
-1. **Which local model, given this machine?** I could not read the hardware from here. Tool
-   calling needs a model trained for it, and on a laptop without a usable GPU even a ~4B model is
-   slow: 42 cases × several turns could take hours. Proposal: a small tool-calling model that fits
-   comfortably in RAM (a 4B-8B instruct model with tool support), and the smoke subset of 6 cases
-   first. How much RAM does the machine have, and is there a GPU Ollama can use?
-2. **Transport: native `/api/chat` (proposed) or Ollama's Anthropic-compatible endpoint?** The
-   compatible endpoint would let the existing `anthropic` client talk to Ollama with almost no
-   conversion code, but it would tie local runs to the `[evals]` extra and to a compatibility
-   layer whose coverage (thinking, structured output, effort) would need probing. The native
-   endpoint costs about 150 lines of conversion code, with explicit tests and no new dependency.
-   Step 0 would probe whichever is chosen against a real Ollama before any code.
-3. **Sampling options.** The Claude models reject sampling parameters, so spec 002 sends none.
-   Local models accept them. Options: (a) send none and use Ollama's defaults, recording them
-   (comparable in spirit to the Bedrock runs); (b) `temperature: 0` and a fixed `seed`, for
-   repeatable local runs. Proposal: (b), because repeatability is the point of a free development
-   loop, with the options recorded in `summary.md`.
-4. **A local judge?** Proposed out of scope: an uncalibrated judge's scores would look like
-   evidence and not be. The alternative is `--judge-provider ollama`, gated on its own passing
-   `calibrate` run, which brings `calibrate` on Ollama into scope.
-5. **Thinking output.** Some local models return `thinking`. Proposal: keep it in the transcript
-   for debugging, but do not send it back on the next turn (Ollama's history format takes text
-   and tool calls), and do not grade it. The traceability grader already reads only the final text.
+## Decisions (owner, 2026-12-09)
+1. **Model: a small (4B-8B) instruct model with tool support.** The exact model is chosen in
+   step 0, from what the machine can run (its RAM and GPU are not recorded yet), and named with
+   its digest in the smoke result. The 6-case smoke subset (one per category) runs first, because
+   on CPU all 42 cases could take hours.
+2. **Transport: Ollama's native `/api/chat`** via `httpx`. No new dependency, and local runs need
+   no `[evals]` extra. The compatible endpoints would mean less code, but their feature coverage
+   would need probing and they would tie local runs to the Anthropic SDK. Step 0 probes `/api/chat`
+   tool calling against a real Ollama before any code.
+3. **Sampling: `temperature: 0` and a fixed `seed`** (`--seed`, default 42), recorded in
+   `summary.md`. This makes runs repeatable on the same machine, Ollama version and model digest.
+   It is not guaranteed across hardware or versions, and the report does not claim it is. The
+   Bedrock path still sends no sampling parameters.
+4. **No local judge.** Local runs use `--no-judge` (deterministic-only); an uncalibrated judge's
+   scores would look like evidence without being it.
+5. **Thinking: kept in the transcript for debugging**, not sent back to the model, not graded.
+
+## Open questions
+- None.
