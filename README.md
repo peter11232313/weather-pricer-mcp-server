@@ -57,23 +57,82 @@ target 2024, OU seed 42): burn £460.55, normal £464.90, detrended burn £463.7
 
 ## Tests
 
-- `pytest -q`: 179 unit tests, no network; the pricer is a fake built from real recorded responses
-  (`tests/fixtures/`, re-recorded with `scripts/record_fixtures.py`).
+- `pytest -q`: unit and eval-harness tests, no network, no AWS; the pricer is a fake built from
+  real recorded responses (`tests/fixtures/`, re-recorded with `scripts/record_fixtures.py`).
 - `PRICER_URL=http://127.0.0.1:8080 pytest -q -m integration`: against a running pricer.
 
+## Evaluation (spec 002)
+A fixed set of 42 questions (`evals/cases.jsonl`, 7 in each of six categories: tool use, numeric
+fidelity, explanation, caveats, backtest reading, guardrails) is put to Claude on Amazon Bedrock,
+which answers by calling this server's tools against the real pricer. Each answer is graded:
+
+| Grader | Passes when |
+| --- | --- |
+| Trajectory | the expected tools were called with the right arguments, and no forbidden tool was |
+| Traceability | every number in the answer appears in a tool result (rounding allowed; £ amounts must keep their sign), or is exempt (numbers from the question or tool arguments, years, small counts such as "5 targets", labels) |
+| Mentions | required terms (with synonyms) are present and known-wrong claims are absent |
+| Refusal | for out-of-scope or failing requests: no invented amount, and a clear decline |
+| Judge | a different model (Claude Opus 5.5) scores the answer 4 or 5 out of 5 against the case rubric and `describe_methods` |
+
+A case passes when every check passes and the outcome is a finished answer. The model under test
+is Claude Sonnet 5.5 at effort `medium`; the judge runs at `high`. These models take no sampling
+parameters, so runs vary: `--repeats 3` gives each case's pass count out of 3 and the spread.
+
+Run it (needs the `[evals]` extra, AWS credentials with Bedrock access to both models, and the
+pricer running):
+```bash
+pip install -e ".[dev,evals]"
+export AWS_PROFILE=<profile> AWS_REGION=<region> PRICER_URL=http://127.0.0.1:8080
+python -m weather_pricer_mcp.evals run --only tu-cities gr-paris --repeats 1   # smoke test
+python -m weather_pricer_mcp.evals run --repeats 3 --pricer-version <pricer git SHA>  # baseline
+```
+Before any model call the run checks the AWS region and credentials, that the pricer answers,
+and that the output folder is new. Each run is saved to `raw-transcripts.jsonl` as it finishes,
+so a crash keeps the paid work. Results go to `evals/results/<time>-<model>/` (git-ignored):
+`transcripts.jsonl` and `summary.md` (pass rates per category and case, failures by grader,
+tokens, latency p50/p95, a cost estimate from `evals/prices.toml`). Chosen baselines are
+committed under `evals/reports/`. CI never calls a model.
+
+**Judge calibration.** `evals/calibration.jsonl` holds 10 fixed answers to cases (good, flawed
+and wrong on purpose), each with the owner's 1-5 score (`human_score`, `null` until scored). Score
+them by hand (before reading the intended labels in DEVELOPMENT-LOG 3.13 and
+`docs/specs/002-plan.md`, so they do not anchor you), then:
+```bash
+python -m weather_pricer_mcp.evals calibrate        # no pricer needed; about US$0.50
+```
+The judge scores the same answers, and `calibration.md` reports agreement (within ±1 and exact)
+and lists every disagreement. A judge more than one point off on more than 20% of the answers is
+**not trusted** until its prompt is fixed. The command refuses to call any model while an answer
+is unscored.
+
+Known limits of the deterministic checks (the judge does not check numbers either):
+- A number is traced to *some* tool value, not to the right field: quoting the burn standard
+  error as the OU one passes if the values agree.
+- Derived arithmetic fails visibly: "21 of 24 = 87.5%" is untraceable unless the pricer
+  returned 0.875.
+- Mention checks match words, not meaning; negative-sign cues are a short word list.
+
+Baseline: _not yet run_ (deferred to the paid phase; a full baseline is estimated at about US$10).
+
 ## Roadmap
+Free first: everything is built and tested at no cost, and the paid runs happen together at the
+end.
 1. **MCP server** over `/cities`, `/price`, `/backtest` (spec 001).
-2. **Evaluation set**: known-good questions and answers, model-graded answers, retrieval scores.
-3. **Agent and retrieval**: LangGraph agent, LlamaIndex retrieval over specs and decisions; a Dify
-   version alongside.
-4. **Cloud**: container, Terraform, AWS (ECS and Bedrock).
-5. **Observability**: OpenTelemetry traces and Grafana dashboards (latency, tokens, cost).
-6. **Self-hosted models**: Ollama or vLLM as a second backend, compared on the same evals.
+2. **Evaluation set** (spec 002): graded questions, a Bedrock runner and judge calibration, all
+   tested offline.
+3. **Local model backend**: Ollama as a second model client, so evals run end to end for free.
+4. **Agent and retrieval**: LangGraph agent, LlamaIndex retrieval over specs and decisions; a Dify
+   version alongside, developed against the local model.
+5. **Observability**: OpenTelemetry traces and Grafana dashboards (latency, tokens, cost), run
+   locally.
+6. **Cloud as code**: container, Terraform for AWS (ECS and Bedrock), validated and planned only.
+7. **Paid phase**: Bedrock calibration and baselines (plain model and agent), then a short
+   deployment, recorded and destroyed. About US$25-40 in total.
 
 ## Development
 ```bash
 python -m venv .venv && . .venv/Scripts/activate   # Windows Git Bash; or .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,evals]"
 ruff check . && ruff format --check . && mypy && pytest -q
 ```
 CI runs the same checks with `uv` on every push and pull request.
