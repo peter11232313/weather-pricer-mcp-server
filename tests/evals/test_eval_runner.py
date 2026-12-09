@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from mcp.client import Client
+
 from eval_support import (
     MODEL_ID,
     PRICE_TOOL_ARGS,
@@ -23,7 +25,7 @@ from eval_support import (
     text_response,
     tool_use_response,
 )
-from mcp.client import Client
+from weather_pricer_mcp.errors import PricerError
 from weather_pricer_mcp.evals.cases import Case
 from weather_pricer_mcp.evals.graders import (
     case_passed,
@@ -35,8 +37,6 @@ from weather_pricer_mcp.evals.model import ModelResponse
 from weather_pricer_mcp.evals.report import CaseResult, summarise, write_run
 from weather_pricer_mcp.evals.runner import mcp_tools_to_anthropic, run_all, run_case
 from weather_pricer_mcp.evals.transcript import Outcome, Transcript
-
-from weather_pricer_mcp.errors import PricerError
 from weather_pricer_mcp.server import INSTRUCTIONS, build_server
 
 PARIS_404 = fixture_body("error_404_paris")

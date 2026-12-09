@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
-from eval_support import BASE_CASE
 
+from eval_support import BASE_CASE
 from weather_pricer_mcp.evals.__main__ import _default_out, _prepare_out, main
 from weather_pricer_mcp.evals.errors import EvalConfigError
 
@@ -83,7 +83,6 @@ def test_prepare_out_refuses_a_non_empty_directory(tmp_path: Path) -> None:
 
 def test_progress_writer_appends_one_json_line_per_transcript(tmp_path: Path) -> None:
     from eval_support import make_transcript
-
     from weather_pricer_mcp.evals.__main__ import _progress_writer
 
     raw = tmp_path / "raw-transcripts.jsonl"
@@ -105,7 +104,6 @@ async def test_grade_and_judge_skips_the_judge_for_runs_that_did_not_answer() ->
         make_transcript,
         text_response,
     )
-
     from weather_pricer_mcp.evals.__main__ import grade_and_judge
     from weather_pricer_mcp.evals.transcript import Outcome
 
@@ -177,7 +175,6 @@ def test_cli_calibrate_offline_writes_calibration_md_without_a_pricer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from eval_support import JUDGE_ID, ScriptedModelClient, text_response
-
     from weather_pricer_mcp.evals import bedrock
 
     monkeypatch.setenv("PRICER_URL", "http://127.0.0.1:9")  # nothing listens: no pricer needed

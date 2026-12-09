@@ -12,8 +12,8 @@ from typing import Any
 
 import httpx2
 import pytest
-from eval_support import JUDGE_ID, MODEL_ID
 
+from eval_support import JUDGE_ID, MODEL_ID
 from weather_pricer_mcp.evals.bedrock import (
     BedrockModelClient,
     bedrock_preflight,

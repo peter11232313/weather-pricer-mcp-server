@@ -42,6 +42,10 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "D"]
 
+[tool.ruff.lint.isort]
+# tests/evals/eval_support.py is a local helper outside `src`; name it so ruff versions agree.
+known-first-party = ["weather_pricer_mcp", "eval_support"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 

@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from mcp.client import Client
+from mcp.types import TextContent
+
 from eval_support import (
     JUDGE_ID,
     PRICE_TOOL_ARGS,
@@ -25,9 +28,6 @@ from eval_support import (
     text_response,
     tool_call,
 )
-from mcp.client import Client
-from mcp.types import TextContent
-
 from weather_pricer_mcp.evals.cases import Case, load_cases
 from weather_pricer_mcp.evals.errors import EvalConfigError, EvalError
 from weather_pricer_mcp.evals.graders import grade_traceability

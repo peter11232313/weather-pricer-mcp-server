@@ -3,8 +3,8 @@
 from typing import Any
 
 import pytest
-from eval_support import JUDGE_ID, ScriptedModelClient, make_case
 
+from eval_support import JUDGE_ID, ScriptedModelClient, make_case
 from weather_pricer_mcp.evals.judge import (
     JUDGE_PROMPT,
     JUDGE_SCHEMA,

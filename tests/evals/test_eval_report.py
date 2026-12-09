@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 
 import pytest
-from eval_support import JUDGE_ID, MODEL_ID, case_result, load_prices_file, make_meta
 
+from eval_support import JUDGE_ID, MODEL_ID, case_result, load_prices_file, make_meta
 from weather_pricer_mcp.evals.errors import EvalConfigError
 from weather_pricer_mcp.evals.report import (
     CaseResult,

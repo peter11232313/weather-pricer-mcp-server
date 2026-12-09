@@ -4,6 +4,7 @@ import json
 from typing import Any
 
 import pytest
+
 from eval_support import (
     PRICE_TOOL_ARGS,
     SPEC_QUESTION,
@@ -12,7 +13,6 @@ from eval_support import (
     make_transcript,
     tool_call,
 )
-
 from weather_pricer_mcp.evals.graders import GraderResult, grade_traceability
 from weather_pricer_mcp.evals.transcript import ToolCall
 
