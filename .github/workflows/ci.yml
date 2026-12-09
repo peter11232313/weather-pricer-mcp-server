@@ -17,12 +17,16 @@ jobs:
   checks:
     name: ruff, mypy, pytest
     runs-on: ubuntu-latest
+    env:
+      UV_LOCKED: "1"  # every uv command refuses a stale uv.lock, not only the sync step
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
+          version: "0.13.13"
           python-version: "3.12"
-      - run: uv sync --extra dev --extra evals
+      # --locked: fail if uv.lock is out of date with pyproject.toml, so CI's tools are the pinned ones.
+      - run: uv sync --locked --extra dev --extra evals
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy

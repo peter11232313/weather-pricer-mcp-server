@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- CI installs the package versions pinned in `uv.lock` (`uv sync --locked`) with a pinned uv, so a
+  new ruff or mypy release cannot break CI without a code change (Python floats within 3.12).
+
 ### Added
 - Evaluation set (spec 002): `python -m weather_pricer_mcp.evals run` puts 42 cases to Claude
   Sonnet 5.5 on Amazon Bedrock through this server's tools and grades each answer (trajectory,

@@ -8,7 +8,7 @@ _Last updated: 2026-12-09_
 - **Spec 001 — MCP server** (merged, PR #1): four tools over the pricer, strict schemas, unknown
   arguments rejected, stdio and HTTP. AC10 (owner's manual check in Claude Desktop or Claude
   Code) still open.
-- **Spec 002 — evaluation set**, on branch `feat/002-evaluation-set` (offline-complete):
+- **Spec 002 — evaluation set** (merged, PR #2; offline-complete):
   - harness: case model, number-traceability, trajectory, mention and refusal graders, Opus 5.5
     judge with structured output, Bedrock client (`AsyncAnthropicBedrockMantle`), runner over the
     in-process MCP server, report with repeats, latency and a cost estimate;
@@ -20,8 +20,9 @@ _Last updated: 2026-12-09_
   - quant review and code review PASS on the harness; all tests green.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 002: PR open; merge after CI is green.
-2. (Done 2026-12-09) Owner's calibration scores.
+1. (Done) Spec 002 merged; owner's calibration scores in. In progress: CI pinned by `uv.lock`
+   (branch `chore/lock-ci-tools`).
+2. Next: draft spec 003 for the owner to review.
 3. Spec 003 — local model backend (Ollama) and a `--no-judge` run, so evals run end to end free.
 4. Agent and retrieval (LangGraph, LlamaIndex; Dify self-hosted) against the local model.
 5. Observability (OpenTelemetry, local Grafana).
