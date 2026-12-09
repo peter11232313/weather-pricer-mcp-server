@@ -20,9 +20,9 @@ _Last updated: 2026-12-09_
   - quant review and code review PASS on the harness; all tests green.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. (Done) Spec 002 merged; owner's calibration scores in. In progress: CI pinned by `uv.lock`
-   (branch `chore/lock-ci-tools`).
-2. Next: draft spec 003 for the owner to review.
+1. (Done) Spec 002 merged (PR #2); calibration scored; CI pinned by `uv.lock` (PR #3).
+2. Spec 003 approved (decisions in the spec and DEVELOPMENT-LOG 4.1); spec PR, then build it
+   with /new-feature, starting with the step-0 probe of a real Ollama and the model choice.
 3. Spec 003 — local model backend (Ollama) and a `--no-judge` run, so evals run end to end free.
 4. Agent and retrieval (LangGraph, LlamaIndex; Dify self-hosted) against the local model.
 5. Observability (OpenTelemetry, local Grafana).
