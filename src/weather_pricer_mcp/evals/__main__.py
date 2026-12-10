@@ -177,11 +177,14 @@ async def grade_and_judge(
     client: ModelClient,
     methods_text: str,
     judge_id: str,
+    *,
+    no_judge: bool = False,
 ) -> list[CaseResult]:
     """Grades every transcript and asks the judge about the answered ones.
 
     Runs that did not end with an answer have already failed; judging them would only spend
-    tokens, so they get `JudgeResult.not_judged`.
+    tokens, so they get `JudgeResult.not_judged`. With ``no_judge`` (spec 003) no run is judged
+    and the deterministic-only pass rule applies.
 
     Args:
         transcripts: The runs.
@@ -189,6 +192,7 @@ async def grade_and_judge(
         client: The model client for the judge.
         methods_text: The ``describe_methods`` text.
         judge_id: The judge model id.
+        no_judge: Never call the judge (``--no-judge``).
 
     Returns:
         One result per transcript, in order.
@@ -198,7 +202,7 @@ async def grade_and_judge(
     for transcript in transcripts:
         case = by_id[transcript.case_id]
         graders = grade_all(case, transcript, methods_text=methods_text)
-        if transcript.outcome != Outcome.ANSWERED:
+        if no_judge or transcript.outcome != Outcome.ANSWERED:
             verdict = JudgeResult.not_judged()
         else:
             verdict = await judge(
@@ -209,7 +213,7 @@ async def grade_and_judge(
                 judge_id=judge_id,
                 tool_calls=transcript.tool_calls,
             )
-        passed = case_passed(case, transcript, graders, verdict)
+        passed = case_passed(case, transcript, graders, verdict, deterministic_only=no_judge)
         results.append(CaseResult(case, transcript, graders, verdict, passed))
     return results
 

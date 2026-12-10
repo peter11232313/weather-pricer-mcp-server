@@ -383,6 +383,8 @@ def case_passed(
     transcript: Transcript,
     graders: Sequence[GraderResult],
     judge_result: JudgeResult,
+    *,
+    deterministic_only: bool = False,
 ) -> bool:
     """Spec decision 5: outcome answered, every deterministic grader passed, judge score ≥ 4.
 
@@ -394,14 +396,18 @@ def case_passed(
         transcript: The run.
         graders: The deterministic grader results.
         judge_result: The judge's verdict.
+        deterministic_only: Spec 003 ``--no-judge``: drop the judge condition, so a case passes
+            when it answered and every deterministic grader passed. The judged rule is unchanged.
 
     Returns:
         Whether the case passed.
     """
     del case
+    deterministic = transcript.outcome == Outcome.ANSWERED and all(g.passed for g in graders)
+    if deterministic_only:
+        return deterministic
     return (
-        transcript.outcome == Outcome.ANSWERED
-        and all(g.passed for g in graders)
+        deterministic
         and judge_result.error is None
         and judge_result.score is not None
         and judge_result.score >= PASS_SCORE
