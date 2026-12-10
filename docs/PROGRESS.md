@@ -18,7 +18,7 @@ _Last updated: 2026-12-10_
   - owner's scores in `evals/calibration.jsonl` (2026-12-09): the four wrong-on-purpose answers
     (cal-02, 03, 05, 07) 1, the rest 4;
   - quant review and code review PASS on the harness; all tests green.
-- **Spec 003 — local model backend**, on branch `feat/003-local-model-backend` (PR to open):
+- **Spec 003 — local model backend** (merged, PR #5):
   - `OllamaModelClient` over Ollama's native `/api/chat` (httpx, no new dependency), preflight,
     `--provider ollama`, `--no-judge` (deterministic-only pass rule, any provider), `--seed`,
     `--num-ctx`, `--request-timeout`, `--ollama-url`; report metadata and "cost: none (local)";
@@ -26,13 +26,14 @@ _Last updated: 2026-12-10_
   - Ollama 0.40.21 and `qwen3.5:4b` on D: (`OLLAMA_MODELS=D:\ollama-models`);
   - smoke result committed (`evals/reports/2026-12-10-ollama-smoke/`): 2/6 in both runs; the same
     seed did not give identical runs (3 of 6 answers differed), and the spec now says so;
-  - 559 tests; code review round 1 PASS, its SHOULDs taken.
+  - 561 tests; two code review rounds PASS, their SHOULDs taken.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 003: final review, then the PR; merge after CI.
+1. Spec 004 for item 4 (agent and retrieval): to be written and approved before any code.
 2. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
    date range) fail traceability; decide whether to exempt simple date spans.
 3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
+   Also: `OLLAMA_HOST=":11434"` is not read as localhost (Ollama's client accepts it).
 4. Agent and retrieval (LangGraph, LlamaIndex; Dify self-hosted) against the local model.
 5. Observability (OpenTelemetry, local Grafana).
 6. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
