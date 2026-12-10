@@ -29,12 +29,15 @@ _Last updated: 2026-12-10_
   - 561 tests; two code review rounds PASS, their SHOULDs taken.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004 for item 4 (agent and retrieval): to be written and approved before any code.
+1. Spec 004 (LangGraph agent) drafted (`docs/specs/004-langgraph-agent.md`, branch
+   `docs/004-agent-spec`): waiting on the owner's answers to its 4 open questions. Retrieval is
+   spec 005; Dify is deferred (DEVELOPMENT-LOG 5.1).
 2. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
    date range) fail traceability; decide whether to exempt simple date spans.
 3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
    Also: `OLLAMA_HOST=":11434"` is not read as localhost (Ollama's client accepts it).
-4. Agent and retrieval (LangGraph, LlamaIndex; Dify self-hosted) against the local model.
+4. Agent (spec 004), then retrieval (spec 005, LlamaIndex), against the local model; Dify
+   deferred.
 5. Observability (OpenTelemetry, local Grafana).
 6. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
 7. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,
@@ -44,4 +47,4 @@ _Last updated: 2026-12-10_
    should read "roughly £450 to £680" for the Nov-Mar 2024 call, strike 1,800.
 
 ## Open questions
-- None.
+- Spec 004's four (agent design, LangChain or not, Ollama `format`, comparison budget).

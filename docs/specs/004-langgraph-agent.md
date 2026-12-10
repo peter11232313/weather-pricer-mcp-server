@@ -1,0 +1,136 @@
+# 004 — A LangGraph agent over the pricer tools
+
+_Status: draft for the owner's review (2026-12-10). Scope set by the owner: the agent only;
+retrieval (LlamaIndex) is spec 005; Dify is deferred. Nothing is built until the open questions
+are answered._
+
+## Why
+Step 4 of the roadmap. So far the "agent" is a bare loop in the eval runner: the model asks for
+tools until it answers. The smoke run (`evals/reports/2026-12-10-ollama-smoke/`) shows where that
+breaks: in 3 of 6 cases the model priced a several-month window when the question asked about
+January, and nothing caught it before the pricer was called. A small LangGraph agent with an
+explicit plan step and a guard on tool arguments targets that failure. Because it produces the
+same transcripts as the plain loop, the existing graders can score both on the same cases. That
+comparison is the evidence a portfolio reviewer wants, not just "uses LangGraph".
+
+## Scope
+In (new package `weather_pricer_mcp.agent`, optional extra `[agent]`):
+- **A LangGraph `StateGraph` with three nodes:**
+  1. **plan:** one model turn with structured output that reads the question and writes the
+     contract terms it asks for: `city`, `contract_type`, `months` (e.g. `["01"]`),
+     `strike_hdd_deg_c`, `tick_gbp_per_deg_c`, the training seasons, the target season, and
+     `needs_ou` and `needs_backtest` flags. Any term the question does not give is `null`. If the
+     question is out of scope (e.g. another city), the plan says so and gives no terms.
+  2. **act:** the tool loop of the plain runner (the model asks, the MCP client calls), with the
+     plan in the system prompt.
+  3. **guard** (deterministic, no model call), run on every `price_contract` or `run_backtest`
+     request before it reaches the MCP server. It compares the arguments with the plan's terms:
+     city, month window, strike, tick and seasons. On a mismatch the pricer is **not** called. The
+     model gets a tool error naming each difference (e.g. "the plan says months 01..01; the call
+     asks 2024-01..2024-03"), so it can correct the call or explain why it differs. A term the
+     plan left `null` is not checked.
+- **The same transcripts and outcomes as the plain runner.** The plan turn is recorded as a model
+  turn. A guarded call is recorded as a failed tool call with the guard's message and is marked
+  as a guard rejection. It still counts towards the 8-call limit, so a model that keeps
+  mismatching ends as `tool_limit`.
+- **Runner integration:** `run --system {plain,agent}` (default `plain`, unchanged). It works
+  with both providers, so `--provider ollama --system agent --no-judge` runs the agent locally.
+  `summary.md` names the system, and the number of guard rejections per run.
+- **Model access through the existing `ModelClient`.** The nodes call the same Ollama and Bedrock
+  clients as the runner. LangGraph supplies the graph, the state and the control flow; no
+  LangChain chat model (open question 2).
+- **Ollama structured output:** the Ollama client sends `format` (the JSON schema) when a request
+  has `output_schema`. This reverses the spec 003 mapping line "not sent: only a judge uses it";
+  that decision's reason (no local judge) is unchanged (open question 3).
+- **A small command for trying the agent by hand:**
+  `python -m weather_pricer_mcp.agent "Price a London January call, strike 400, £20 a point"`.
+  It prints the plan, each tool call (or guard rejection) and the answer.
+- **A smoke comparison,** run manually and committed: the plain system and the agent on the same
+  6 cases with the same model and options. See the acceptance criteria.
+
+Out:
+- Retrieval over docs, specs and decisions (spec 005), and Dify (deferred).
+- Changes to the cases, graders, pass rule, judge or MCP server.
+- Using the graders inside the agent. The guard checks the agent's own plan, never a case's
+  `expect_tools`, so the agent cannot see the answers it is graded against.
+- A web UI, memory across conversations, or several agents.
+
+## Inputs & outputs
+Graph (state: question, plan, messages, tool calls, outcome):
+```
+START → plan → act ⇄ guard → (MCP tool call) → act … → END (final answer)
+                   └─ guard rejects → tool error back to act (pricer not called)
+```
+
+Plan (structured output, JSON schema; example for `num-jan-2024-ou`):
+```json
+{"in_scope": true, "city": "london", "contract_type": "call", "months": ["01"],
+ "strike_hdd_deg_c": 400, "tick_gbp_per_deg_c": 20, "first_season_year": 1991,
+ "last_season_year": 2023, "target_season_year": 2024, "needs_ou": true, "needs_backtest": false}
+```
+
+Guard rejection (the tool result the model sees):
+```
+agent guard: call not sent to the pricer. It differs from the plan:
+- months: the plan says 01..01; the call asks 2024-01..2024-03
+Correct the arguments, or say in your answer why they differ.
+```
+
+New dependency: `langgraph` (with its own dependencies) in an optional `[agent]` extra. The
+server, the plain runner and CI's offline tests of everything else must not need it. Its reason
+goes in the PR description.
+
+## Acceptance criteria
+- [ ] **Graph shape.** The compiled graph has the nodes `plan`, `act` and `guard`, starts at
+  `plan`, and ends only from `act` with a final answer, `tool_limit` or a model error.
+- [ ] **Plan.** Given a fake model returning the example plan JSON, the plan state equals it
+  (typed). Given invalid JSON, or a plan that breaks the schema, the run ends `model_error`
+  naming the plan, with no tool call made.
+- [ ] **Guard rejects a mismatch.** Given the example plan and a `price_contract` request for
+  2024-01..2024-03, the fake pricer gets no request. The model's next request holds a tool error
+  naming `months` with both values. The transcript records the call as a guard rejection.
+- [ ] **Guard passes a match.** The same plan with a 2024-01..2024-01 request reaches the fake
+  pricer unchanged, and the result goes back to the model.
+- [ ] **Unchecked terms.** A plan term that is `null` is never the reason for a rejection.
+  `list_cities` and `describe_methods` are never guarded.
+- [ ] **Limits and errors.** A model that keeps mismatching ends `tool_limit` after 8 calls,
+  rejected ones included. A model exception ends `model_error`, as in the plain runner.
+- [ ] **Same transcripts.** An agent transcript passes the existing `Transcript` validation, and
+  the graders run on it unchanged. For the spec 002 example case (one correct `price_contract`,
+  then an answer quoting £460.55), the agent case passes every deterministic grader.
+- [ ] **Runner.** `--system` defaults to `plain`, and every spec 002 and 003 test passes
+  unchanged. `--system agent` runs offline end to end with a fake model and the fixture pricer.
+  `summary.md` names the system and counts the guard rejections. A plain run's report is byte
+  for byte unchanged (the golden files).
+- [ ] **Ollama `format`.** A request with `output_schema` sends it as `format`; one without
+  sends no `format` key (the spec 003 request fixture still matches).
+- [ ] **No `[agent]` needed elsewhere.** With `langgraph` unimportable, the MCP server, a plain
+  run and the test suite outside `tests/agent/` work. `--system agent` exits 1 naming the
+  `[agent]` extra.
+- [ ] **Manual command.** `python -m weather_pricer_mcp.agent "<question>"` prints the plan, the
+  calls and the answer, and exits 1 with a clear message if Ollama or the pricer is down.
+- [ ] **Smoke comparison (manual, `-m ollama`).** The agent runs on the same 6 cases as spec 003,
+  with the same model, Ollama version, digest and options, twice. The result is committed beside
+  the plain runs, with per-case verdicts for both systems, the guard rejections, and the wall
+  clock. It is reported as what it is: 6 cases and 2 runs, on a model whose answers vary between
+  runs with the same seed. A difference in verdicts is a direction, not a measured improvement.
+- [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
+  README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated; the new dependency justified in the PR.
+
+## Open questions (owner)
+1. **Agent design: plan plus guard (proposed), or something else?** The alternatives are a plain
+   ReAct graph (LangGraph's prebuilt agent; nothing new to measure against the plain runner), or
+   a model self-review node after each tool request. Self-review catches more kinds of mistake,
+   but adds one model turn per call, about 5-15 minutes each on this CPU. The deterministic guard
+   costs nothing per call and targets the failure the smoke run showed.
+2. **LangGraph with our own `ModelClient` (proposed), or LangChain chat models with
+   `langchain-mcp-adapters`?** The proposal adds one dependency, reuses the tested Ollama and
+   Bedrock clients, and keeps transcripts identical, so the comparison is fair. The LangChain
+   route is the more common pattern in job ads, but it adds about four packages and a second
+   implementation of the provider conversions, and its transcripts would need mapping.
+3. **Send Ollama's `format` for structured output** (the plan step needs it)? Without it, the
+   plan would be parsed from free text, and a 4B model's free text is unreliable.
+4. **Comparison budget.** Two agent runs on the 6 cases take about 2.5-4 hours of CPU (the plan
+   step adds one turn per case). The plain runs from spec 003 are reused, not repeated. Is that
+   enough, or should the plain system also run again in the same session, so both use the same
+   loaded-model conditions (+2-3 hours)?
