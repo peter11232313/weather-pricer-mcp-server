@@ -17,3 +17,11 @@ class EvalConfigError(EvalError):
 
 class CalibrationFileError(EvalError):
     """The calibration file is missing or holds an invalid entry; the message names the line."""
+
+
+class EvalModelError(EvalError):
+    """A model request failed: an HTTP error, a lost connection or a timeout (spec 003).
+
+    The message keeps the provider's own error text. The runner records it as the run's
+    ``model_error``; it is never retried silently.
+    """
