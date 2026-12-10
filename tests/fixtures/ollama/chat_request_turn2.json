@@ -1,0 +1,70 @@
+{
+  "note": "Written by hand from the spec 003 request mapping table, not recorded: the /api/chat body for the spec 002 second-turn request built in tests/evals/test_eval_ollama.py (system, question, assistant text plus one price_contract tool_use, one tool_result). The assistant's thinking is not sent back (decision 5); options per decisions 3 and 6.",
+  "body": {
+    "model": "qwen3.5:4b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Price weather derivatives with the pricer's tools; quote numbers as returned."
+      },
+      {
+        "role": "user",
+        "content": "What is the expected payoff of a London January HDD call, strike 400, £20 a point, for winter 2024, using seasons 1991 to 2023, including the OU simulation?"
+      },
+      {
+        "role": "assistant",
+        "content": "Let me price it.",
+        "tool_calls": [
+          {
+            "function": {
+              "name": "price_contract",
+              "arguments": {
+                "city": "london",
+                "contract_type": "call",
+                "first_month": "2001-01",
+                "last_month": "2001-01",
+                "strike_hdd_deg_c": 400.0,
+                "tick_gbp_per_deg_c": 20.0,
+                "daily_hdd_decimals": 1,
+                "first_season_year": 1991,
+                "last_season_year": 2023,
+                "target_season_year": 2024,
+                "ou_paths": 2000,
+                "ou_seed": 42
+              }
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_name": "price_contract",
+        "content": "{\"city\": \"london\", \"currency\": \"GBP\", \"burn\": {\"expectedPayoffGbp\": 460.55}}"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "list_cities",
+          "description": "Lists the cities the pricer has data for.",
+          "parameters": {"type": "object", "properties": {}}
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "price_contract",
+          "description": "Prices an HDD option with burn analysis.",
+          "parameters": {
+            "type": "object",
+            "properties": {"city": {"type": "string"}, "strike_hdd_deg_c": {"type": "number"}},
+            "required": ["city", "strike_hdd_deg_c"]
+          }
+        }
+      }
+    ],
+    "stream": false,
+    "options": {"num_predict": 16000, "num_ctx": 32768, "temperature": 0, "seed": 42}
+  }
+}

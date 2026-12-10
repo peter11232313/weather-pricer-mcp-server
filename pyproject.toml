@@ -45,7 +45,7 @@ select = ["E", "F", "W", "I", "UP", "B", "D"]
 [tool.ruff.lint.isort]
 # tests/evals/eval_support.py is outside `src`, and ruff's first-party detection for it differed
 # between the local run and CI (DEVELOPMENT-LOG 3.14); naming it removes the detection.
-known-first-party = ["weather_pricer_mcp", "eval_support"]
+known-first-party = ["weather_pricer_mcp", "eval_support", "ollama_support"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -60,5 +60,8 @@ files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: needs a running pricer (skipped otherwise)"]
-addopts = "-m 'not integration'"
+markers = [
+    "integration: needs a running pricer (skipped otherwise)",
+    "ollama: needs a running Ollama, a pulled model and the pricer; manual, never in CI (spec 003)",
+]
+addopts = "-m 'not integration and not ollama'"
