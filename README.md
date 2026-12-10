@@ -151,8 +151,9 @@ end.
    tested offline.
 3. **Local model backend** (spec 003): Ollama as a second model client and `--no-judge`, so evals
    run end to end for free.
-4. **Agent and retrieval**: LangGraph agent, LlamaIndex retrieval over specs and decisions; a Dify
-   version alongside, developed against the local model.
+4. **Agent and retrieval**: a LangGraph agent with a plan step and an argument guard (spec 004),
+   then LlamaIndex retrieval over specs and decisions (spec 005), developed against the local
+   model. A Dify version is deferred: it may not fit on the development laptop beside Ollama.
 5. **Observability**: OpenTelemetry traces and Grafana dashboards (latency, tokens, cost), run
    locally.
 6. **Cloud as code**: container, Terraform for AWS (ECS and Bedrock), validated and planned only.
