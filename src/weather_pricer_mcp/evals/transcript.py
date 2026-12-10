@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
 
 
 class Outcome(StrEnum):
@@ -37,6 +37,16 @@ class ToolCall(_Record):
     result_structured: Any = None
     is_error: bool
     latency_s: float
+    guard_rejected: bool = False
+    """The agent's guard stopped the call before the MCP server (spec 004); ``result_text`` is the
+    guard's message. Left out of the dump when False, so plain transcripts are unchanged."""
+
+    @model_serializer(mode="wrap")
+    def _drop_false_guard_flag(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if not self.guard_rejected:
+            data.pop("guard_rejected", None)
+        return data
 
 
 class ModelTurn(_Record):
