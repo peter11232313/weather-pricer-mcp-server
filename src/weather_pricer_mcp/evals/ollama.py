@@ -3,8 +3,10 @@
 Talks to Ollama's native ``/api/chat`` with ``httpx`` (a core dependency), so a local run needs
 no ``[evals]`` extra. The neutral request (Messages-API shaped) is converted to Ollama's chat
 format and the reply back; the runner, graders and report are unchanged. Thinking is kept in the
-response for the transcript but never sent back (decision 5). Tool-call ids are assigned here as
-``ollama-<turn>-<i>`` so transcripts stay deterministic, even though Ollama now sends its own.
+response for the transcript but never sent back (decision 5). Ollama's tool messages have no
+error flag, so a failed tool call reaches the model as its error text only. Tool-call ids are
+assigned here as ``ollama-<turn>-<i>`` so transcripts stay deterministic, even though Ollama now
+sends its own.
 """
 
 import json
@@ -42,7 +44,11 @@ def _text_of(content: Any) -> str:
 
 
 def _messages(req: ModelRequest) -> list[dict[str, Any]]:
-    """The neutral conversation as Ollama chat messages (system first)."""
+    """The neutral conversation as Ollama chat messages (system first).
+
+    Raises:
+        EvalModelError: A tool result answers no earlier tool call (a runner bug).
+    """
     out: list[dict[str, Any]] = [{"role": "system", "content": req.system}]
     tool_names: dict[str, str] = {}
     for message in req.messages:
@@ -65,10 +71,13 @@ def _messages(req: ModelRequest) -> list[dict[str, Any]]:
             out.append({"role": "user", "content": _text_of(content)})
             continue
         for result in results:
+            use_id = str(result.get("tool_use_id"))
+            if use_id not in tool_names:
+                raise EvalModelError(f"tool result {use_id!r} answers no earlier tool call")
             out.append(
                 {
                     "role": "tool",
-                    "tool_name": tool_names.get(str(result.get("tool_use_id")), ""),
+                    "tool_name": tool_names[use_id],
                     "content": _text_of(result.get("content", "")),
                 }
             )
@@ -226,11 +235,44 @@ class OllamaModelClient:
             raise EvalModelError(
                 f"Ollama returned {response.status_code} for {url}: {_error_text(response)}"
             )
-        return parse_chat_response(response.json(), turn=turn)
+        try:
+            reply = response.json()
+        except ValueError as e:
+            raise EvalModelError(f"Ollama sent a reply that is not JSON from {url}: {e}") from e
+        if not isinstance(reply, dict):
+            raise EvalModelError(f"Ollama sent a reply that is not a JSON object from {url}")
+        return parse_chat_response(reply, turn=turn)
 
 
 def _model_names(tag: dict[str, Any]) -> set[str]:
     return {str(tag[k]) for k in ("name", "model") if k in tag}
+
+
+def _json_object(response: httpx.Response, path: str) -> dict[str, Any]:
+    """A preflight reply's JSON object.
+
+    Raises:
+        EvalConfigError: The reply is not a JSON object, naming ``path``.
+    """
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise EvalConfigError(f"Ollama sent an unexpected reply for {path}: {response.text[:200]}")
+    return body
+
+
+def _tag_list(response: httpx.Response) -> list[dict[str, Any]]:
+    """The model entries of an ``/api/tags`` reply.
+
+    Raises:
+        EvalConfigError: The reply does not hold a list of model objects.
+    """
+    models = _json_object(response, "/api/tags").get("models", [])
+    if not isinstance(models, list) or not all(isinstance(m, dict) for m in models):
+        raise EvalConfigError("Ollama sent an unexpected reply for /api/tags: no list of models")
+    return models
 
 
 def ollama_preflight(
@@ -266,9 +308,7 @@ def ollama_preflight(
             version.raise_for_status()
             tags = client.get("/api/tags")
             tags.raise_for_status()
-            match = next(
-                (t for t in tags.json().get("models", []) if _model_names(t) & wanted), None
-            )
+            match = next((t for t in _tag_list(tags) if _model_names(t) & wanted), None)
             if match is None:
                 raise EvalConfigError(
                     f"model {model!r} is not pulled on the Ollama server at {base}: "
@@ -285,10 +325,15 @@ def ollama_preflight(
         raise EvalConfigError(
             f"cannot reach Ollama at {base} ({e}): is it running? (`ollama serve`)"
         ) from e
-    capabilities = show.json().get("capabilities")
+    capabilities = _json_object(show, "/api/show").get("capabilities")
     if capabilities is not None and "tools" not in capabilities:
         raise EvalConfigError(
             f"model {model!r} does not support tool calls (capabilities: "
             f"{json.dumps(capabilities)}): choose a model with tool support"
         )
-    return OllamaInfo(version=str(version.json().get("version", "")), digest=str(match["digest"]))
+    digest = match.get("digest")
+    if not isinstance(digest, str) or not digest:
+        raise EvalConfigError(f"Ollama at {base}: /api/tags lists {model!r} without a digest")
+    return OllamaInfo(
+        version=str(_json_object(version, "/api/version").get("version", "")), digest=digest
+    )

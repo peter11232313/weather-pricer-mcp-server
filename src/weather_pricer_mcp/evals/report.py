@@ -228,15 +228,18 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
     model_price = None if meta.local else prices.models.get(meta.model_id)
     judge_price = prices.models.get(meta.judge_id) if meta.judged else None
     cost = None
-    if model_price is not None and (judge_price is not None or not meta.judged):
+    if model_price is not None and judge_price is not None:
+        # One expression, as in spec 002, so a judged run's estimate is the same to the last bit.
+        cost = (
+            tokens[0] * model_price.input_usd_per_mtok
+            + tokens[1] * model_price.output_usd_per_mtok
+            + tokens[2] * judge_price.input_usd_per_mtok
+            + tokens[3] * judge_price.output_usd_per_mtok
+        ) / 1_000_000
+    elif model_price is not None and not meta.judged:
         cost = (
             tokens[0] * model_price.input_usd_per_mtok + tokens[1] * model_price.output_usd_per_mtok
         ) / 1_000_000
-        if judge_price is not None:
-            cost += (
-                tokens[2] * judge_price.input_usd_per_mtok
-                + tokens[3] * judge_price.output_usd_per_mtok
-            ) / 1_000_000
     latencies = [r.transcript.latency_s for r in results]
     return RunSummary(
         meta=meta,

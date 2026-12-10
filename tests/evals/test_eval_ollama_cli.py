@@ -394,3 +394,22 @@ def test_cli_bedrock_without_anthropic_exits_1_naming_the_evals_extra(tmp_path: 
     assert done.returncode == 1
     assert "[evals]" in done.stderr
     assert "Traceback" not in done.stderr
+
+
+# --- review round 1: OLLAMA_HOST without a port -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ollama_host", "expected"),
+    [
+        ("0.0.0.0", "http://127.0.0.1:11434"),
+        ("ollama.box", "http://ollama.box:11434"),
+        ("https://ollama.box", "https://ollama.box"),  # an explicit scheme keeps its own port
+    ],
+)
+def test_ollama_url_ollama_host_without_port_gets_11434_like_ollamas_client(
+    ollama_host: str, expected: str
+) -> None:
+    from weather_pricer_mcp.evals.__main__ import ollama_url
+
+    assert ollama_url(None, {"OLLAMA_HOST": ollama_host}) == expected

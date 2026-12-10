@@ -238,3 +238,27 @@ def test_summary_md_ollama_run_cost_is_none_local_not_us_dollars(tmp_path: Path)
 
     assert "cost: none (local)" in md.lower()
     assert "US$" not in md
+
+
+# --- review round 1: a Bedrock run without a judge -------------------------------------------
+
+
+def test_summarise_bedrock_no_judge_prices_model_tokens_only(tmp_path: Path) -> None:
+    results = [
+        replace(
+            case_result("explain-1", "explanation", input_tokens=1_000_000, output_tokens=200_000),
+            judge=JudgeResult.not_judged(),
+        )
+    ]
+
+    summary = summarise(results, make_meta(judged=False), load_prices_file(tmp_path))
+
+    # Sonnet 5.5 in the test price table: US$3 in, US$15 out per million tokens; no judge cost.
+    assert summary.cost_estimate_usd == pytest.approx(3.0 + 0.2 * 15.0)
+    assert "US$6.00" in render_summary_md(summary)
+
+
+def test_summary_md_no_judge_judge_failures_row_says_not_run(tmp_path: Path) -> None:
+    md = _no_judge_md(tmp_path)
+
+    assert "| judge | not run |" in md

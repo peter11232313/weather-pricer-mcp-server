@@ -147,3 +147,27 @@ async def test_ollama_e2e_error_partway_is_model_error_and_the_run_writes_summar
     md = (out / "summary.md").read_text(encoding="utf-8")
     assert "model_error" in md
     assert named in md
+
+
+@pytest.mark.anyio
+async def test_ollama_e2e_context_length_400_partway_is_model_error_with_ollamas_text(
+    tmp_path: Path,
+) -> None:
+    from ollama_support import ollama_body
+
+    chat: list[Reply] = [
+        (200, tool_call_reply("price_contract", PRICE_TOOL_ARGS)),
+        (400, ollama_body("error_context_length")),
+    ]
+
+    (transcript,), results, _ = await _run([_price_case()], chat, FixturePricer())
+
+    assert transcript.outcome == Outcome.MODEL_ERROR
+    assert transcript.error is not None
+    assert transcript.error.startswith("EvalModelError")
+    assert "the prompt is longer than the context length" in transcript.error
+    out = tmp_path / "run"
+    write_run(out, results, summarise(results, _ollama_meta(), load_prices_file(tmp_path)))
+    assert "the prompt is longer than the context length" in (out / "summary.md").read_text(
+        encoding="utf-8"
+    )

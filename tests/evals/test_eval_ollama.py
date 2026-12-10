@@ -491,3 +491,59 @@ def test_ollama_preflight_missing_capabilities_key_passes() -> None:
     info = _preflight(FakeOllama(show=show))
 
     assert info.version == VERSION
+
+
+# --- review round 1: malformed input ---------------------------------------------------------
+
+
+def test_build_chat_body_tool_result_without_its_call_raises_eval_model_error() -> None:
+    from weather_pricer_mcp.evals.errors import EvalModelError
+    from weather_pricer_mcp.evals.ollama import build_chat_body
+
+    req = _request(
+        [
+            {"role": "user", "content": "q"},
+            {
+                "role": "user",
+                "content": [{"type": "tool_result", "tool_use_id": "nobody", "content": "x"}],
+            },
+        ]
+    )
+
+    with pytest.raises(EvalModelError, match="nobody"):
+        build_chat_body(req, seed=42, num_ctx=32768)
+
+
+@pytest.mark.anyio
+async def test_ollama_client_2xx_reply_that_is_not_json_raises_eval_model_error() -> None:
+    from weather_pricer_mcp.evals.errors import EvalModelError
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html>proxy page</html>")
+
+    from weather_pricer_mcp.evals.ollama import OllamaModelClient
+
+    client = OllamaModelClient(
+        OLLAMA_URL, seed=42, num_ctx=32768, timeout_s=10.0, transport=httpx.MockTransport(handler)
+    )
+
+    with pytest.raises(EvalModelError, match="not JSON"):
+        await client.create(_second_turn_request())
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [
+        {"models": [{"name": MODEL}]},  # no digest
+        {"models": "none"},  # not a list
+        ["not", "an", "object"],
+    ],
+    ids=["no-digest", "models-not-a-list", "not-an-object"],
+)
+def test_ollama_preflight_malformed_tags_raises_eval_config_error_naming_api_tags(
+    tags: Any,
+) -> None:
+    from weather_pricer_mcp.evals.errors import EvalConfigError
+
+    with pytest.raises(EvalConfigError, match="/api/tags"):
+        _preflight(FakeOllama(tags=tags))

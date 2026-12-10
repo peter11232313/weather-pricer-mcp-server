@@ -73,6 +73,7 @@ DEFAULT_NUM_CTX = 32768
 DEFAULT_REQUEST_TIMEOUT_S = 1800
 """Spec 003 decision 7: a turn took up to 686 s on the owner's CPU."""
 OLLAMA_PREFLIGHT_TIMEOUT_S = 30.0
+OLLAMA_DEFAULT_PORT = 11434
 OLLAMA_EFFORT = "n/a (ollama)"
 """Ollama has no effort setting; recorded instead of the unused ``--effort``."""
 
@@ -324,8 +325,10 @@ async def _run(
 def ollama_url(flag: str | None, env: Mapping[str, str]) -> str:
     """The Ollama server URL: the flag, else ``OLLAMA_HOST``, else the default.
 
-    ``OLLAMA_HOST`` is also the server's bind address, so it may lack a scheme or be
-    ``0.0.0.0``, which is not a usable client address; both are fixed here.
+    ``OLLAMA_HOST`` is also the server's bind address, so it may lack a scheme or a port, or be
+    ``0.0.0.0``, which is not a usable client address. As in Ollama's own client, a value without
+    a scheme gets ``http://`` and, without a port, 11434. A URL with an explicit scheme keeps
+    its port (or the scheme's default), since it may point at a proxy.
 
     Args:
         flag: ``--ollama-url``, or None.
@@ -335,9 +338,10 @@ def ollama_url(flag: str | None, env: Mapping[str, str]) -> str:
         A URL such as ``http://localhost:11434``, without a trailing slash.
     """
     raw = flag or env.get("OLLAMA_HOST") or DEFAULT_OLLAMA_URL
-    if "://" not in raw:
-        raw = f"http://{raw}"
-    url = httpx.URL(raw)
+    bare = "://" not in raw
+    url = httpx.URL(f"http://{raw}" if bare else raw)
+    if bare and url.port is None:
+        url = url.copy_with(port=OLLAMA_DEFAULT_PORT)
     if url.host == "0.0.0.0":
         url = url.copy_with(host="127.0.0.1")
     return str(url).rstrip("/")
@@ -347,9 +351,12 @@ def _load_run_inputs(args: argparse.Namespace) -> tuple[Settings, list[Case], Pr
     """The pricer settings, the selected cases and the price table (no network).
 
     Raises:
-        EvalError: A missing setting, a bad case file or price table, or an unknown ``--only``.
+        EvalError: ``--repeats`` below 1, a missing setting, a bad case file or price table, or
+            an unknown ``--only``.
         ValueError: A malformed setting.
     """
+    if args.repeats < 1:
+        raise EvalConfigError("--repeats must be at least 1")
     settings = Settings.from_env(os.environ)
     cases = load_cases(args.cases)
     if args.only:
@@ -386,9 +393,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (EvalError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    if args.repeats < 1:
-        print("error: --repeats must be at least 1", file=sys.stderr)
-        return 1
     out = args.out or _default_out(args.model)
     client = bedrock.client_from_settings(aws)
     return anyio.run(
@@ -421,9 +425,6 @@ def _main_ollama(args: argparse.Namespace) -> int:
             "error: local runs need --no-judge (spec 003 decision 4): the judge is a Bedrock model",
             file=sys.stderr,
         )
-        return 1
-    if args.repeats < 1:
-        print("error: --repeats must be at least 1", file=sys.stderr)
         return 1
     url = ollama_url(args.ollama_url, os.environ)
     try:
