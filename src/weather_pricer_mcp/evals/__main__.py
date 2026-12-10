@@ -52,7 +52,7 @@ from weather_pricer_mcp.evals.report import (
     summarise,
     write_run,
 )
-from weather_pricer_mcp.evals.runner import MAX_TOOL_CALLS, run_all
+from weather_pricer_mcp.evals.runner import MAX_TOOL_CALLS, CaseRunner, run_all, run_case
 from weather_pricer_mcp.evals.transcript import Outcome, Transcript
 from weather_pricer_mcp.server import build_server
 from weather_pricer_mcp.tools import read_methods_text
@@ -108,6 +108,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         choices=("bedrock", "ollama"),
         default="bedrock",
         help="where the model under test runs (ollama: local, needs --no-judge)",
+    )
+    run.add_argument(
+        "--system",
+        choices=("plain", "agent"),
+        default="plain",
+        help="plain: the tool loop; agent: the spec 004 plan + guard graph ([agent] extra)",
     )
     run.add_argument(
         "--no-judge",
@@ -274,6 +280,7 @@ async def _run(
     *,
     effort: str,
     meta_fields: dict[str, Any],
+    case_runner: CaseRunner = run_case,
 ) -> int:
     try:
         methods = await _check_pricer_and_read_methods(settings)
@@ -291,6 +298,7 @@ async def _run(
         repeats=args.repeats,
         max_tool_calls=args.max_tool_calls,
         on_transcript=_progress_writer(out / RAW_TRANSCRIPTS),
+        case_runner=case_runner,
     )
     if args.no_judge:
         print("no judge: deterministic-only pass rule", file=sys.stderr)
@@ -311,6 +319,7 @@ async def _run(
         methods_sha256=_sha256(methods),
         grader_version=GRADER_VERSION,
         judged=not args.no_judge,
+        system=args.system,
         **meta_fields,
     )
     summary = summarise(results, meta, prices)
@@ -379,8 +388,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Checked before any preflight, so a bad argument costs no request (either provider).
         print("error: --repeats must be at least 1", file=sys.stderr)
         return 1
+    case_runner: CaseRunner = run_case
+    if args.command == "run" and args.system == "agent":
+        # Imported before any preflight, so a missing extra costs no request.
+        try:
+            from weather_pricer_mcp.agent.graph import run_agent_case
+        except ImportError as e:
+            print(f"error: --system agent needs the [agent] extra ({e})", file=sys.stderr)
+            return 1
+        case_runner = run_agent_case
     if args.command == "run" and args.provider == "ollama":
-        return _main_ollama(args)
+        return _main_ollama(args, case_runner)
     try:
         from weather_pricer_mcp.evals import bedrock
     except ImportError as e:
@@ -407,15 +425,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             out,
             effort=args.effort,
             meta_fields={"region": aws.region},
+            case_runner=case_runner,
         )
     )
 
 
-def _main_ollama(args: argparse.Namespace) -> int:
+def _main_ollama(args: argparse.Namespace, case_runner: CaseRunner = run_case) -> int:
     """``run --provider ollama`` (spec 003): the Ollama preflight first, then the shared run.
 
     Args:
         args: The parsed arguments.
+        case_runner: Runs one case: the plain loop, or the agent (``--system agent``).
 
     Returns:
         The exit code: 0, or 1 without ``--no-judge`` (decision 9), when the preflight fails, or
@@ -456,6 +476,7 @@ def _main_ollama(args: argparse.Namespace) -> int:
             out,
             effort=OLLAMA_EFFORT,
             meta_fields=meta_fields,
+            case_runner=case_runner,
         )
     )
 
