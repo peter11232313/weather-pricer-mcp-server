@@ -229,7 +229,7 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
     judge_price = prices.models.get(meta.judge_id) if meta.judged else None
     cost = None
     if model_price is not None and judge_price is not None:
-        # One expression, as in spec 002, so a judged run's estimate is the same to the last bit.
+        # The same single expression as spec 002, so a judged run's estimate is computed as before.
         cost = (
             tokens[0] * model_price.input_usd_per_mtok
             + tokens[1] * model_price.output_usd_per_mtok

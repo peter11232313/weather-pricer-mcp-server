@@ -351,12 +351,9 @@ def _load_run_inputs(args: argparse.Namespace) -> tuple[Settings, list[Case], Pr
     """The pricer settings, the selected cases and the price table (no network).
 
     Raises:
-        EvalError: ``--repeats`` below 1, a missing setting, a bad case file or price table, or
-            an unknown ``--only``.
+        EvalError: A missing setting, a bad case file or price table, or an unknown ``--only``.
         ValueError: A malformed setting.
     """
-    if args.repeats < 1:
-        raise EvalConfigError("--repeats must be at least 1")
     settings = Settings.from_env(os.environ)
     cases = load_cases(args.cases)
     if args.only:
@@ -378,6 +375,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         SDK).
     """
     args = parse_args(argv)
+    if args.command == "run" and args.repeats < 1:
+        # Checked before any preflight, so a bad argument costs no request (either provider).
+        print("error: --repeats must be at least 1", file=sys.stderr)
+        return 1
     if args.command == "run" and args.provider == "ollama":
         return _main_ollama(args)
     try:

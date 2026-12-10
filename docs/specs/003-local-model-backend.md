@@ -153,7 +153,7 @@ length ...", step 0) and is reported the same way.
    `summary.md`. _Corrected after the smoke run (2026-12-10):_ this does **not** make runs
    identical, even on the same machine, Ollama version and model digest: two runs differed in 3
    of 6 answers, though every verdict matched (`evals/reports/2026-12-10-ollama-smoke/`,
-   DEVELOPMENT-LOG 4.6). The options stay, because they narrow the variation, and the report
+   DEVELOPMENT-LOG 4.6). The options stay, because they are expected to narrow the variation (not measured), and the report
    records them. The Bedrock path still sends no sampling parameters.
 4. **No local judge.** Local runs use `--no-judge` (deterministic-only); an uncalibrated judge's
    scores would look like evidence without being it.

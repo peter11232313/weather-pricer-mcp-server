@@ -136,8 +136,9 @@ python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no
   tools. Then it checks the pricer.
 - **The report** names the provider, Ollama version, model digest and options, and says
   "cost: none (local)".
-- **Slow on a CPU:** on a 4-core 2017 laptop CPU with no GPU, a two-turn case takes about
-  15 minutes, so raise `--request-timeout` (default 1800 s) if turns time out.
+- **Slow on a CPU:** on a 4-core 2017 laptop CPU with no GPU, a two-turn case took 2.5 to 16
+  minutes in the smoke run, and a seven-turn case 37 minutes; raise `--request-timeout` (default
+  1800 s) if turns time out.
 
 A local result is a **smoke result, never a baseline**: a 4B model on a laptop says the loop works
 end to end, not how well Claude uses the tools. Smoke results are in `evals/reports/`.

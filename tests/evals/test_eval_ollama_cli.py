@@ -413,3 +413,33 @@ def test_ollama_url_ollama_host_without_port_gets_11434_like_ollamas_client(
     from weather_pricer_mcp.evals.__main__ import ollama_url
 
     assert ollama_url(None, {"OLLAMA_HOST": ollama_host}) == expected
+
+
+# --- final review: --repeats below 1 ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "provider_args",
+    [["--provider", "ollama", "--no-judge"], ["--provider", "bedrock"]],
+    ids=["ollama", "bedrock"],
+)
+@pytest.mark.usefixtures("local_env", "fake_aws")
+def test_cli_repeats_0_exits_1_before_any_request(
+    provider_args: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    router = Router(FakeOllama(), pricer_up=True)
+    _route_httpx(monkeypatch, router)
+    cases, prices = _files(tmp_path)
+    argv = ["run", *provider_args, "--model", MODEL, "--cases", str(cases)]
+    argv += ["--prices", str(prices), "--out", str(tmp_path / "out")]
+    argv += ["--ollama-url", OLLAMA_URL, "--repeats", "0"]
+
+    code = main(argv)
+
+    assert code == 1
+    assert "--repeats must be at least 1" in capsys.readouterr().err
+    assert router.requests == []
+    assert not (tmp_path / "out").exists()

@@ -26,16 +26,19 @@ deterministic graders and the report. It says nothing about how well Claude uses
 
 Both runs passed `cv-variance-ratio` and `gr-paris` and failed the other four. Why they failed:
 - **Wrong months (model).** `num-jan-2024-ou`, `ex-ou-lower` and `bt-which-best` ask about a
-  January contract; the model priced or backtested November-March (or November-February)
-  instead. The trajectory grader caught it. The model then compared or explained prices for the
-  wrong contract, and the numbers it worked out from them (e.g. "£1,453 lower") are untraceable.
+  January contract; the model priced or backtested a several-month window instead of January
+  alone. The trajectory grader caught it every time. The windows, run 1 / run 2:
+  `num-jan-2024-ou` January-March / November-February; `ex-ou-lower` November-March /
+  January-March; `bt-which-best` November-January in both. The model then compared or explained
+  prices for the wrong contract, and the numbers it worked out from them (e.g. "£1,453 lower")
+  are untraceable.
 - **A derived number (grader limit).** `tu-cities` answered correctly (London only, 1991-01-01 to
   2024-12-31) but added "approximately 34 years", which the model computed. The traceability
   grader fails any number not in a tool result: the documented limit "derived arithmetic fails
   visibly" (README, Evaluation). This is a false negative, not a model error.
-- **Pricer errors reached the model unchanged** in both runs: an inverted month range, OU without
-  a target season, and a season past the data's end (422 `data_error`). Every case still ended
-  with an answer (`answered 6` in both runs).
+- **Pricer errors reached the model unchanged** across the two runs: an inverted month range
+  (run 1 only), OU without a target season, and a season past the data's end (422
+  `data_error`). Every case still ended with an answer (`answered 6` in both runs).
 
 ## Repeatability (same seed, machine, Ollama version and digest)
 | Case | Tool calls (run 1 / run 2) | Same calls | Same answer | Verdict |
