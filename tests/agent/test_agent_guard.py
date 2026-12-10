@@ -302,3 +302,35 @@ def test_rejection_text_is_the_spec_message_with_one_line_per_difference() -> No
         "- city: the plan says london; the call asks paris",
         "Correct the arguments, or say in your answer why they differ.",
     ]
+
+
+@pytest.mark.parametrize(
+    ("term", "value", "shown"),
+    [
+        ("strike_hdd_deg_c", "400", 'the plan says 400; the call asks "400"'),
+        ("tick_gbp_per_deg_c", "20", 'the plan says 20; the call asks "20"'),
+        ("first_season_year", "1991", 'the plan says 1991; the call asks "1991"'),
+    ],
+    ids=["strike", "tick", "season"],
+)
+def test_check_call_string_number_is_shown_quoted_so_the_difference_is_visible(
+    term: str, value: str, shown: str
+) -> None:
+    # Review: "400" and 400 must not look the same in the message the model reads.
+    (difference,) = _check(EXAMPLE_PLAN, "price_contract", {**PRICE_TOOL_ARGS, term: value})
+    assert difference == f"{term}: {shown}"
+
+
+def test_check_call_fractional_strike_is_shown_exactly() -> None:
+    plan = {**EXAMPLE_PLAN, "strike_hdd_deg_c": 400.25}
+    (difference,) = _check(plan, "price_contract", {**PRICE_TOOL_ARGS, "strike_hdd_deg_c": 400.5})
+    assert difference == "strike_hdd_deg_c: the plan says 400.25; the call asks 400.5"
+
+
+@pytest.mark.parametrize(
+    "month", ["2024-0²", "２０２４-01", "2024-1", "2024/01", "", 202401, None], ids=repr
+)
+def test_check_call_malformed_month_is_a_difference_never_an_exception(month: Any) -> None:
+    # Review: the guard runs on the model's raw arguments and must never raise.
+    differences = _check(EXAMPLE_PLAN, "price_contract", {**PRICE_TOOL_ARGS, "first_month": month})
+    assert [d.split(":", 1)[0] for d in differences] == ["months"]

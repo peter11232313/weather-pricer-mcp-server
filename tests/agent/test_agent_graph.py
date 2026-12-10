@@ -354,3 +354,25 @@ async def test_run_agent_case_guard_verdict_ignores_the_cases_expect_tools(
     ]
     assert len(odd_pricer.price_requests) == len(plain_pricer.price_requests)
     assert grade_trajectory(contradicting, odd).passed is False  # the case does differ
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("max_tool_calls", [0, 1, 2])
+async def test_run_agent_case_recursion_limit_holds_at_small_limits(max_tool_calls: int) -> None:
+    # Review: the graph's recursion limit must never end a run before the tool limit does.
+    script = [plan_response()] + [
+        tool_use_response((f"toolu_{i}", "price_contract", JAN_MAR_ARGS)) for i in range(1, 5)
+    ]
+    transcript, _ = await _run_agent(script, max_tool_calls=max_tool_calls)
+    assert transcript.outcome == Outcome.TOOL_LIMIT
+    assert len(transcript.tool_calls) == max_tool_calls
+
+
+@pytest.mark.anyio
+async def test_run_agent_case_many_calls_in_one_turn_are_guarded_in_one_step() -> None:
+    blocks = [(f"toolu_{i}", "price_contract", JAN_MAR_ARGS) for i in range(1, 9)]
+    script = [plan_response(), tool_use_response(*blocks), text_response(FINAL_ANSWER)]
+    transcript, _ = await _run_agent(script)
+    assert transcript.outcome == Outcome.ANSWERED
+    assert len(transcript.tool_calls) == 8
+    assert all(c.guard_rejected for c in transcript.tool_calls)

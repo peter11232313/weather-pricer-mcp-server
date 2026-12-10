@@ -63,7 +63,9 @@ class PlanError(ValueError):
 class Plan(BaseModel):
     """The contract terms the question asks for; ``None`` where it does not give one."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    """Strict: a value of the wrong JSON type fails instead of being converted (a whole number is
+    still accepted for a float)."""
 
     in_scope: bool
     city: str | None

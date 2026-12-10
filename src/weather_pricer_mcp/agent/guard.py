@@ -1,9 +1,12 @@
 """The agent's argument guard (spec 004): compares a pricing call with the plan. Pure; no model.
 
-A difference is ``"<term>: the plan says <value>; the call asks <value>"``. Values are shown as
-given (``str``), never rounded or formatted as money, so the guard adds no new numbers.
+A difference is ``"<term>: the plan says <value>; the call asks <value>"``. Values are shown
+exactly, never rounded or formatted as money, so the guard adds no new numbers; a planned whole
+number is shown without ``.0``, and a call value of the wrong type is quoted (``"400"``), so the
+model can see what differs.
 """
 
+import json
 from typing import Any
 
 from weather_pricer_mcp.agent.plan import Plan
@@ -20,7 +23,18 @@ _NONE = "none"
 
 
 def _difference(term: str, planned: object, asked: object) -> str:
-    return f"{term}: the plan says {planned}; the call asks {asked}"
+    return f"{term}: the plan says {_shown(planned)}; the call asks {_shown(asked)}"
+
+
+def _shown(value: object) -> str:
+    """A value for a message: numbers exact (``400.0`` as ``400``), anything else as JSON."""
+    if value is None:
+        return _NONE
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return repr(value)
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _month_index(month: object) -> int | None:
@@ -28,7 +42,7 @@ def _month_index(month: object) -> int | None:
     if not isinstance(month, str) or len(month) != 7 or month[4] != "-":
         return None
     year, mm = month[:4], month[5:]
-    if not (year.isdigit() and mm.isdigit()) or not 1 <= int(mm) <= 12:
+    if not (month.isascii() and year.isdecimal() and mm.isdecimal()) or not 1 <= int(mm) <= 12:
         return None
     return int(year) * 12 + int(mm) - 1
 
@@ -69,24 +83,24 @@ def check_call(plan: Plan, tool_name: str, arguments: dict[str, Any]) -> list[st
     if plan.city is not None:
         asked = arguments.get("city")
         if not isinstance(asked, str) or asked.casefold() != plan.city.casefold():
-            differences.append(_difference("city", plan.city, _NONE if asked is None else asked))
+            shown = asked if isinstance(asked, str) else _shown(asked)
+            differences.append(f"city: the plan says {plan.city}; the call asks {shown}")
     if plan.months is not None:
         first, last = arguments.get("first_month"), arguments.get("last_month")
         if not _months_match(plan.months, first, last):
             planned = f"{plan.months[0]}..{plan.months[-1]}"
-            asked_window = f"{_NONE if first is None else first}..{_NONE if last is None else last}"
-            differences.append(_difference("months", planned, asked_window))
+            window = "..".join(m if isinstance(m, str) else _shown(m) for m in (first, last))
+            differences.append(f"months: the plan says {planned}; the call asks {window}")
     for term in ("strike_hdd_deg_c", "tick_gbp_per_deg_c"):
         planned_number: float | None = getattr(plan, term)
         if planned_number is not None and not _number_equal(planned_number, arguments.get(term)):
-            asked = arguments.get(term)
-            differences.append(_difference(term, planned_number, _NONE if asked is None else asked))
+            differences.append(_difference(term, planned_number, arguments.get(term)))
     seasons = _PRICE_SEASONS if tool_name == "price_contract" else _BACKTEST_SEASONS
     for term in seasons:
         planned_year: int | None = getattr(plan, term)
         asked = arguments.get(term)
         if planned_year is not None and (isinstance(asked, bool) or asked != planned_year):
-            differences.append(_difference(term, planned_year, _NONE if asked is None else asked))
+            differences.append(_difference(term, planned_year, asked))
     return differences
 
 

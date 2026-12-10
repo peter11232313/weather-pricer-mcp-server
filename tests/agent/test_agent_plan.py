@@ -159,3 +159,32 @@ def test_parse_plan_schema_violation_raises_naming_the_plan_and_field(
     with pytest.raises(Exception, match=r"(?i)plan") as raised:
         parse_plan(json.dumps(plan))
     assert field in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("first_season_year", True),
+        ("last_season_year", "2023"),
+        ("needs_ou", "yes"),
+        ("strike_hdd_deg_c", "400"),
+        ("in_scope", 1),
+    ],
+    ids=["bool-as-year", "string-year", "string-bool", "string-strike", "int-as-bool"],
+)
+def test_parse_plan_does_not_coerce_values_that_break_the_schema(field: str, value: Any) -> None:
+    # Review: a plan that breaks PLAN_SCHEMA must fail, not be quietly converted.
+    from weather_pricer_mcp.agent.plan import parse_plan
+
+    with pytest.raises(Exception, match=r"(?i)plan") as raised:
+        parse_plan(json.dumps({**EXAMPLE_PLAN, field: value}))
+    assert field in str(raised.value)
+
+
+def test_parse_plan_accepts_whole_numbers_for_strike_and_tick() -> None:
+    from weather_pricer_mcp.agent.plan import parse_plan
+
+    plan = parse_plan(
+        json.dumps({**EXAMPLE_PLAN, "strike_hdd_deg_c": 400, "tick_gbp_per_deg_c": 20})
+    )
+    assert (plan.strike_hdd_deg_c, plan.tick_gbp_per_deg_c) == (400, 20)
