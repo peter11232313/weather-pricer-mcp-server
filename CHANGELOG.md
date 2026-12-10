@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- LangGraph agent (spec 004): `run --system agent` runs each case through a plan step
+  (structured output), the tool loop, and a deterministic guard that stops any `price_contract`
+  or `run_backtest` call whose arguments differ from the plan before it reaches the pricer, and
+  tells the model what differs. Same transcripts and graders as the plain loop; reports add a
+  System row and the guard-rejection count. `python -m weather_pricer_mcp.agent "<question>"`
+  tries one question on a local model. New optional extra `[agent]` (`langgraph`).
 - Local model backend (spec 003): `run --provider ollama --no-judge` runs the evaluation set
   against a model served by Ollama, over its native `/api/chat` (no new dependency, no `[evals]`
   extra). It sends `temperature: 0`, `--seed` and `--num-ctx`, and checks Ollama, the model and
@@ -28,5 +34,8 @@
   package skeleton, CI (ruff, mypy, pytest).
 
 ### Changed
+- The Ollama client sends a request's JSON schema as `format` (spec 004 decision 3; it sent none
+  before). The eval runner's turn, tool-call and end-of-turn steps are shared helpers that the
+  agent reuses; plain runs are unchanged.
 - CI installs the package versions pinned in `uv.lock` (`uv sync --locked`) with a pinned uv, so a
   new ruff or mypy release cannot break CI without a code change (Python floats within 3.12).

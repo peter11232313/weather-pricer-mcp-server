@@ -74,7 +74,7 @@ Request mapping (neutral → Ollama `/api/chat`):
 | (none: local only) | `options.num_ctx = --num-ctx` (decision 6) |
 | (none: local only) | `options.temperature = 0`, `options.seed = --seed` (decision 3) |
 | `effort` | not sent; recorded in metadata as "n/a (ollama)" |
-| `output_schema` | not sent: only a judge uses it, and a local judge is out of scope (decision 4) |
+| `output_schema` | not sent: only a judge uses it, and a local judge is out of scope (decision 4). **Changed by spec 004 decision 3:** sent as `format`, for the agent's plan step |
 
 Response mapping (Ollama → `ModelResponse`):
 - `message.content` → one `text` block, when it is not empty.

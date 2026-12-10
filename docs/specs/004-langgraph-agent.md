@@ -81,34 +81,35 @@ server, the plain runner and CI's offline tests of everything else must not need
 goes in the PR description.
 
 ## Acceptance criteria
-- [ ] **Graph shape.** The compiled graph has the nodes `plan`, `act` and `guard`, starts at
+- [x] **Graph shape.** The compiled graph has the nodes `plan`, `act` and `guard`, starts at
   `plan`, and ends from `act` with a final answer, `tool_limit` or a model error, or from `plan`
   when the plan fails (decision 6).
-- [ ] **Plan.** Given a fake model returning the example plan JSON, the plan state equals it
+- [x] **Plan.** Given a fake model returning the example plan JSON, the plan state equals it
   (typed). Given invalid JSON, or a plan that breaks the schema, the run ends `model_error`
   naming the plan, with no tool call made.
-- [ ] **Guard rejects a mismatch.** Given the example plan and a `price_contract` request for
+- [x] **Guard rejects a mismatch.** Given the example plan and a `price_contract` request for
   2024-01..2024-03, the fake pricer gets no request. The model's next request holds a tool error
   naming `months` with both values. The transcript records the call as a guard rejection.
-- [ ] **Guard passes a match.** The same plan with a 2024-01..2024-01 request reaches the fake
+- [x] **Guard passes a match.** The same plan with a 2024-01..2024-01 request reaches the fake
   pricer unchanged, and the result goes back to the model.
-- [ ] **Unchecked terms.** A plan term that is `null` is never the reason for a rejection.
+- [x] **Unchecked terms.** A plan term that is `null` is never the reason for a rejection.
   `list_cities` and `describe_methods` are never guarded.
-- [ ] **Limits and errors.** A model that keeps mismatching ends `tool_limit` after 8 calls,
+- [x] **Limits and errors.** A model that keeps mismatching ends `tool_limit` after 8 calls,
   rejected ones included. A model exception ends `model_error`, as in the plain runner.
-- [ ] **Same transcripts.** An agent transcript passes the existing `Transcript` validation, and
+- [x] **Same transcripts.** An agent transcript passes the existing `Transcript` validation, and
   the graders run on it unchanged. For the spec 002 example case (one correct `price_contract`,
   then an answer quoting £460.55), the agent case passes every deterministic grader.
-- [ ] **Runner.** `--system` defaults to `plain`, and every spec 002 and 003 test passes
+- [x] **Runner.** `--system` defaults to `plain`, and every spec 002 and 003 test passes
   unchanged. `--system agent` runs offline end to end with a fake model and the fixture pricer.
-  `summary.md` names the system and counts the guard rejections. A plain run's report is byte
+  `summary.md` names the system and counts the guard rejections. (One spec 003 test was edited,
+  with the owner's approval: decision 5.) A plain run's report is byte
   for byte unchanged (the golden files).
-- [ ] **Ollama `format`.** A request with `output_schema` sends it as `format`; one without
+- [x] **Ollama `format`.** A request with `output_schema` sends it as `format`; one without
   sends no `format` key (the spec 003 request fixture still matches).
-- [ ] **No `[agent]` needed elsewhere.** With `langgraph` unimportable, the MCP server, a plain
+- [x] **No `[agent]` needed elsewhere.** With `langgraph` unimportable, the MCP server, a plain
   run and the test suite outside `tests/agent/` work. `--system agent` exits 1 naming the
   `[agent]` extra.
-- [ ] **Manual command.** `python -m weather_pricer_mcp.agent "<question>"` prints the plan, the
+- [x] **Manual command.** `python -m weather_pricer_mcp.agent "<question>"` prints the plan, the
   calls and the answer, and exits 1 with a clear message if Ollama or the pricer is down.
 - [ ] **Smoke comparison (manual, `-m ollama`).** The agent runs on the same 6 cases as spec 003,
   with the same model, Ollama version, digest and options, twice. The result is committed beside
