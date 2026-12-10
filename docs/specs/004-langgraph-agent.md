@@ -27,7 +27,8 @@ In (new package `weather_pricer_mcp.agent`, optional extra `[agent]`):
      city, month window, strike, tick and seasons. On a mismatch the pricer is **not** called. The
      model gets a tool error naming each difference (e.g. "the plan says months 01..01; the call
      asks 2024-01..2024-03"), so it can correct the call or explain why it differs. A term the
-     plan left `null` is not checked.
+     plan left `null` is not checked. On `run_backtest` the only season term checked is
+     `first_season_year` (decision 7).
 - **The same transcripts and outcomes as the plain runner.** The plan turn is recorded as a model
   turn. A guarded call is recorded as a failed tool call with the guard's message and is marked
   as a guard rejection. It still counts towards the 8-call limit, so a model that keeps
@@ -81,7 +82,8 @@ goes in the PR description.
 
 ## Acceptance criteria
 - [ ] **Graph shape.** The compiled graph has the nodes `plan`, `act` and `guard`, starts at
-  `plan`, and ends only from `act` with a final answer, `tool_limit` or a model error.
+  `plan`, and ends from `act` with a final answer, `tool_limit` or a model error, or from `plan`
+  when the plan fails (decision 6).
 - [ ] **Plan.** Given a fake model returning the example plan JSON, the plan state equals it
   (typed). Given invalid JSON, or a plan that breaks the schema, the run ends `model_error`
   naming the plan, with no tool call made.
@@ -129,6 +131,18 @@ goes in the PR description.
 4. **Comparison budget: two agent runs on the 6 cases**, reusing spec 003's two plain runs
    (`evals/reports/2026-12-10-ollama-smoke/`) rather than repeating them. The report says that
    the plain runs come from an earlier session.
+
+5. **Amendment (planning, 2026-12-10): one spec 003 test edited.**
+   `test_build_chat_body_has_no_effort_format_or_thinking` sent an `output_schema` and asserted
+   that no `format` was sent, which decision 3 reverses. The owner approved removing only the
+   schema from that test's request; it still checks that effort, format and thinking are absent
+   without a schema. A new test covers `format` with a schema. The request fixture is unchanged.
+6. **Amendment: a failed plan ends the graph from `plan`.** The graph-shape criterion said "ends
+   only from act", which contradicted the plan-failure criterion; a conditional edge from `plan`
+   to the end is the direct form.
+7. **Amendment: backtests are guarded on `first_season_year` only.** `run_backtest` takes a
+   target range (`first_target_season_year`, `last_target_season_year`) that the plan does not
+   have; the plan schema stays small for a 4B model. City and the price terms are still checked.
 
 ## Open questions
 - None.
