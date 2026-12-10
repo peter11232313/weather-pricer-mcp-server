@@ -126,10 +126,11 @@ python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no
 - **No judge** (`--no-judge`, required for local runs): a case passes when the model answered and
   every deterministic grader passed. The report calls this the *deterministic-only pass rate*. It
   is not comparable with a judged run's rate.
-- **Repeatable on one machine:** requests send `temperature: 0` and `--seed` (default 42), with
-  `--num-ctx` (default 32768; Ollama's default context is too short for the tool results). The
-  same seed, machine, Ollama version and model digest give repeatable runs; across hardware or
-  versions there is no such guarantee.
+- **Near-repeatable, not identical:** requests send `temperature: 0` and `--seed` (default 42),
+  with `--num-ctx` (default 32768; Ollama's default context is too short for the tool results).
+  Two runs with the same seed, machine, Ollama version and model digest still differed in 3 of 6
+  answers (2 took different tool paths), though every pass/fail verdict matched. Compare runs by
+  their verdicts, and run more than once before reading anything into a difference.
 - **Before any case runs**, the preflight checks that Ollama answers (`--ollama-url`, else
   `OLLAMA_HOST`, else `http://localhost:11434`), that the model is pulled, and that it supports
   tools. Then it checks the pricer.

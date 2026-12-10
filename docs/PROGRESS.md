@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-10_
 
 ## Done
 - Repository created (private) and scaffolded: working rules (AGENTS.md, CLAUDE.md, Python
@@ -18,12 +18,21 @@ _Last updated: 2026-12-09_
   - owner's scores in `evals/calibration.jsonl` (2026-12-09): the four wrong-on-purpose answers
     (cal-02, 03, 05, 07) 1, the rest 4;
   - quant review and code review PASS on the harness; all tests green.
+- **Spec 003 — local model backend**, on branch `feat/003-local-model-backend` (PR to open):
+  - `OllamaModelClient` over Ollama's native `/api/chat` (httpx, no new dependency), preflight,
+    `--provider ollama`, `--no-judge` (deterministic-only pass rule, any provider), `--seed`,
+    `--num-ctx`, `--request-timeout`, `--ollama-url`; report metadata and "cost: none (local)";
+  - step 0 probe and amendment A (num_ctx 32768, timeout 1800 s, digest from `/api/tags`);
+  - Ollama 0.40.21 and `qwen3.5:4b` on D: (`OLLAMA_MODELS=D:\ollama-models`);
+  - smoke result committed (`evals/reports/2026-12-10-ollama-smoke/`): 2/6 in both runs; the same
+    seed did not give identical runs (3 of 6 answers differed), and the spec now says so;
+  - 559 tests; code review round 1 PASS, its SHOULDs taken.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. (Done) Spec 002 merged (PR #2); calibration scored; CI pinned by `uv.lock` (PR #3).
-2. Spec 003 approved (decisions in the spec and DEVELOPMENT-LOG 4.1); spec PR, then build it
-   with /new-feature, starting with the step-0 probe of a real Ollama and the model choice.
-3. Spec 003 — local model backend (Ollama) and a `--no-judge` run, so evals run end to end free.
+1. Spec 003: final review, then the PR; merge after CI.
+2. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
+   date range) fail traceability; decide whether to exempt simple date spans.
+3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
 4. Agent and retrieval (LangGraph, LlamaIndex; Dify self-hosted) against the local model.
 5. Observability (OpenTelemetry, local Grafana).
 6. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.

@@ -94,50 +94,50 @@ A prompt longer than `num_ctx` is a 400 from Ollama ("the prompt is longer than 
 length ...", step 0) and is reported the same way.
 
 ## Acceptance criteria
-- [ ] **Conversion, request.** Given the spec 002 runner's second-turn request (system, user
+- [x] **Conversion, request.** Given the spec 002 runner's second-turn request (system, user
   question, assistant text plus one `price_contract` `tool_use`, a user `tool_result`), when the
   client builds the Ollama body, then it equals a committed fixture exactly: one system, one user,
   one assistant with one `tool_calls` entry, one `tool` message; tools in function form;
   `stream: false`; `options` = `{num_predict: max_tokens, num_ctx: 32768, temperature: 0,
   seed: 42}`; no `effort`
   and no `format` key.
-- [ ] **Conversion, response.** Given a recorded `/api/chat` response with two tool calls and
+- [x] **Conversion, response.** Given a recorded `/api/chat` response with two tool calls and
   empty content, then `ModelResponse` has `stop_reason="tool_use"`, two `tool_use` blocks with ids
   `ollama-1-0` and `ollama-1-1`, the arguments unchanged, and the token counts from
   `prompt_eval_count`/`eval_count`. Given `done_reason: "length"` and no tool calls, then
   `stop_reason="max_tokens"`. Given `message.thinking`, then a `thinking` block is in the
   response, and the next turn's request carries the assistant's text and tool calls but not the
   thinking.
-- [ ] **End to end with a fake Ollama.** Given `httpx.MockTransport` playing Ollama (one tool call,
+- [x] **End to end with a fake Ollama.** Given `httpx.MockTransport` playing Ollama (one tool call,
   then a final answer quoting £460.55) and the fixture pricer, when one case runs with
   `--provider ollama --no-judge`, then the transcript holds the real `price_contract` result, the
   traceability grader passes, and the case passes on the deterministic-only rule.
-- [ ] **Errors.** HTTP 404 `{"error": "model 'x' not found"}` → `EvalModelError` containing that
+- [x] **Errors.** HTTP 404 `{"error": "model 'x' not found"}` → `EvalModelError` containing that
   text; so does the context-length 400. A connection error names the URL and a timeout names
   `--request-timeout`. At the preflight these exit 1 through the CLI; during a run they make that
   run's outcome `model_error` with the `EvalModelError` text, and the run still writes
   `summary.md` (decision 10: the runner does not change).
-- [ ] **Preflight.** Unreachable server, model not pulled, and a model without tool capability
+- [x] **Preflight.** Unreachable server, model not pulled, and a model without tool capability
   each stop the run before the pricer check and before any case runs, with the fix named.
-- [ ] **`--no-judge`.** No judge request is made (the fake judge client asserts it is never
+- [x] **`--no-judge`.** No judge request is made (the fake judge client asserts it is never
   called). `summary.md` says "judge: none (deterministic-only)", and its pass rate heading says
   "deterministic-only pass rate". A judged run's report is unchanged, byte for byte, on the
   existing report fixtures.
-- [ ] **Bedrock unchanged.** All spec 002 tests pass unmodified; `--provider` defaults to
+- [x] **Bedrock unchanged.** All spec 002 tests pass unmodified; `--provider` defaults to
   `bedrock`.
-- [ ] **No `[evals]` needed locally.** With `anthropic` unimportable (the existing
+- [x] **No `[evals]` needed locally.** With `anthropic` unimportable (the existing
   import-isolation test pattern), `run --provider ollama --no-judge` gets past argument parsing
   and preflight. The same run with `--provider bedrock` still exits 1, naming the extra.
-- [ ] **Metadata.** `summary.md` of an Ollama run names the provider, the Ollama version, the
+- [x] **Metadata.** `summary.md` of an Ollama run names the provider, the Ollama version, the
   model digest, the options sent (`num_ctx`, `temperature: 0`, the seed), and "cost: none
   (local)". `--provider ollama` without `--no-judge` exits 1 before any request.
-- [ ] **Integration (manual, `-m ollama`, not in CI).** Against a real Ollama, the jar pricer and
+- [x] **Integration (manual, `-m ollama`, not in CI).** Against a real Ollama, the jar pricer and
   the owner's chosen model, the smoke subset (`--only`, one case per category) runs to a
   `summary.md`. The result is committed under `evals/reports/` as a **local smoke result**, not a
   baseline, with the hardware and the wall-clock time. Repeatability: two runs with the same seed
   on the same machine, Ollama version and model digest are compared, and any difference is
   reported, not hidden.
-- [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
+- [x] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
   README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated.
 
 ## Decisions (owner, 2026-12-09)
@@ -150,9 +150,11 @@ length ...", step 0) and is reported the same way.
    would need probing and they would tie local runs to the Anthropic SDK. Step 0 probes `/api/chat`
    tool calling against a real Ollama before any code.
 3. **Sampling: `temperature: 0` and a fixed `seed`** (`--seed`, default 42), recorded in
-   `summary.md`. This makes runs repeatable on the same machine, Ollama version and model digest.
-   It is not guaranteed across hardware or versions, and the report does not claim it is. The
-   Bedrock path still sends no sampling parameters.
+   `summary.md`. _Corrected after the smoke run (2026-12-10):_ this does **not** make runs
+   identical, even on the same machine, Ollama version and model digest: two runs differed in 3
+   of 6 answers, though every verdict matched (`evals/reports/2026-12-10-ollama-smoke/`,
+   DEVELOPMENT-LOG 4.6). The options stay, because they narrow the variation, and the report
+   records them. The Bedrock path still sends no sampling parameters.
 4. **No local judge.** Local runs use `--no-judge` (deterministic-only); an uncalibrated judge's
    scores would look like evidence without being it.
 5. **Thinking: kept in the transcript for debugging**, not sent back to the model, not graded.
