@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-### Changed
-- CI installs the package versions pinned in `uv.lock` (`uv sync --locked`) with a pinned uv, so a
-  new ruff or mypy release cannot break CI without a code change (Python floats within 3.12).
-
 ### Added
+- Local model backend (spec 003): `run --provider ollama --no-judge` runs the evaluation set
+  against a model served by Ollama, over its native `/api/chat` (no new dependency, no `[evals]`
+  extra). It sends `temperature: 0`, `--seed` and `--num-ctx`, and checks Ollama, the model and
+  its tool support before any case. `--no-judge` (any provider) passes a case on the
+  deterministic graders alone and labels the report "deterministic-only". The report records
+  the Ollama version, model digest and options, and "cost: none (local)". Judged Bedrock runs
+  are unchanged.
+
 - Evaluation set (spec 002): `python -m weather_pricer_mcp.evals run` puts 42 cases to Claude
   Sonnet 5.5 on Amazon Bedrock through this server's tools and grades each answer (trajectory,
   number traceability, mentions, refusal, and an Opus 5.5 judge with structured output);
@@ -22,3 +26,7 @@
   rejected; stdio and streamable HTTP (`weather-pricer-mcp`). mcp 2.x, httpx, pydantic.
 - Repository scaffold: working rules, Python style guide, ADR 0001, Claude Code skill and agents,
   package skeleton, CI (ruff, mypy, pytest).
+
+### Changed
+- CI installs the package versions pinned in `uv.lock` (`uv sync --locked`) with a pinned uv, so a
+  new ruff or mypy release cannot break CI without a code change (Python floats within 3.12).

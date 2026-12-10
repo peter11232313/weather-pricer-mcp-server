@@ -1,0 +1,19 @@
+{
+  "note": "Derived, not recorded: show.json with the capabilities cut to [\"completion\"], for the preflight test (spec 003).",
+  "body": {
+    "capabilities": [
+      "completion"
+    ],
+    "details": {
+      "parent_model": "model.gguf",
+      "format": "gguf",
+      "family": "qwen35",
+      "families": [
+        "qwen35"
+      ],
+      "parameter_size": "4.2B",
+      "quantization_level": "Q4_K_M",
+      "runner": "llamacpp"
+    }
+  }
+}

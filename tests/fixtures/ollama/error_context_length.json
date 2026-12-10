@@ -1,0 +1,6 @@
+{
+  "note": "Recorded from Ollama 0.40.21 with qwen3.5:4b on 2026-12-10 (spec 003 step 0); trimmed.",
+  "body": {
+    "error": "the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length"
+  }
+}

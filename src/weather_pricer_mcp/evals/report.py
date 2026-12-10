@@ -9,7 +9,7 @@ import os
 import tempfile
 import tomllib
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -66,9 +66,17 @@ def load_prices(path: Path) -> PriceTable:
         raise EvalConfigError(f"malformed price table {path}: {e}") from e
 
 
+NO_JUDGE = "none (deterministic-only)"
+"""Spec 003 `--no-judge`: the label for a run no judge scored."""
+
+
 @dataclass(frozen=True)
 class RunMeta:
-    """What a run used; printed in the summary so runs can be compared."""
+    """What a run used; printed in the summary so runs can be compared.
+
+    The fields after ``grader_version`` are spec 003's; their defaults describe a judged Bedrock
+    run, whose summary is unchanged.
+    """
 
     model_id: str
     judge_id: str
@@ -81,6 +89,16 @@ class RunMeta:
     judge_prompt_sha256: str
     methods_sha256: str
     grader_version: str
+    provider: str = "bedrock"
+    judged: bool = True
+    ollama_version: str | None = None
+    model_digest: str | None = None
+    options: Mapping[str, Any] | None = None
+
+    @property
+    def local(self) -> bool:
+        """Whether the model ran locally (no AWS bill, so no cost estimate)."""
+        return self.provider != "bedrock"
 
 
 @dataclass(frozen=True)
@@ -185,7 +203,8 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
 
     Returns:
         The summary. Latency percentiles are nearest-rank over runs (judge time excluded). The
-        cost is None when the model or the judge is missing from the price table.
+        cost is None when the model, or the judge of a judged run, is missing from the price
+        table, and always None for a local run (spec 003: there is no bill).
     """
     n = len(results)
     n_passed = sum(r.passed for r in results)
@@ -206,15 +225,20 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
         sum(r.judge.input_tokens for r in results),
         sum(r.judge.output_tokens for r in results),
     )
-    model_price = prices.models.get(meta.model_id)
-    judge_price = prices.models.get(meta.judge_id)
+    model_price = None if meta.local else prices.models.get(meta.model_id)
+    judge_price = prices.models.get(meta.judge_id) if meta.judged else None
     cost = None
     if model_price is not None and judge_price is not None:
+        # The same single expression as spec 002, so a judged run's estimate is computed as before.
         cost = (
             tokens[0] * model_price.input_usd_per_mtok
             + tokens[1] * model_price.output_usd_per_mtok
             + tokens[2] * judge_price.input_usd_per_mtok
             + tokens[3] * judge_price.output_usd_per_mtok
+        ) / 1_000_000
+    elif model_price is not None and not meta.judged:
+        cost = (
+            tokens[0] * model_price.input_usd_per_mtok + tokens[1] * model_price.output_usd_per_mtok
         ) / 1_000_000
     latencies = [r.transcript.latency_s for r in results]
     return RunSummary(
@@ -257,14 +281,30 @@ def render_summary_md(summary: RunSummary) -> str:
     m = summary.meta
     rates = summary.repeat_pass_rates
     spread = f" (spread {100 * (max(rates) - min(rates)):.0f} points)." if rates else "."
+    judge_row = (
+        f"| Judge | `{m.judge_id}` (effort {m.judge_effort}) |"
+        if m.judged
+        else f"| Judge | {NO_JUDGE} |"
+    )
     lines = [
         "# Eval run summary",
         "",
         "| Setting | Value |",
         "| --- | --- |",
         f"| Model under test | `{m.model_id}` (effort {m.model_effort}) |",
-        f"| Judge | `{m.judge_id}` (effort {m.judge_effort}) |",
-        f"| AWS region | {m.region} |",
+        judge_row,
+    ]
+    if m.local:
+        options = ", ".join(f"{k} {v}" for k, v in (m.options or {}).items()) or "none"
+        lines += [
+            f"| Provider | {m.provider} |",
+            f"| Ollama version | {m.ollama_version or 'unknown'} |",
+            f"| Model digest | `{m.model_digest or 'unknown'}` |",
+            f"| Options | {options} |",
+        ]
+    else:
+        lines.append(f"| AWS region | {m.region} |")
+    lines += [
         f"| Repeats | {m.repeats} |",
         f"| Pricer version | {m.pricer_version} |",
         f"| MCP server git SHA | {m.server_sha} |",
@@ -272,8 +312,19 @@ def render_summary_md(summary: RunSummary) -> str:
         f"| Methods text sha256 | `{m.methods_sha256}` |",
         f"| Grader version | {m.grader_version} |",
         "",
-        "## Pass rate",
-        "",
+    ]
+    if m.judged:
+        lines += ["## Pass rate", ""]
+    else:
+        lines += [
+            "## Deterministic-only pass rate",
+            "",
+            f"Judge: {NO_JUDGE}. A case passes when the model answered and every deterministic "
+            "grader passed; no model scored the answers, so this rate is not comparable with a "
+            "judged run's.",
+            "",
+        ]
+    lines += [
         f"Overall: **{summary.n_passed}/{summary.n_results}** "
         f"({_pct(summary.n_passed, summary.n_results)}).",
         "",
@@ -288,10 +339,19 @@ def render_summary_md(summary: RunSummary) -> str:
     for case_id, (category, p, t) in summary.case_counts.items():
         lines.append(f"| {case_id} | {category} | {p}/{t} |")
     lines += ["", "## Failures by grader", "", "| Grader | Failures |", "| --- | --- |"]
-    for name in ("trajectory", "traceability", "mentions", "refusal", "judge"):
+    for name in ("trajectory", "traceability", "mentions", "refusal"):
         lines.append(f"| {name} | {summary.grader_failures.get(name, 0)} |")
+    judge_failures = summary.grader_failures.get("judge", 0) if m.judged else "not run"
+    lines.append(f"| judge | {judge_failures} |")
     lines += ["", "Outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(summary.outcomes.items()))]
     cost = f"US${summary.cost_estimate_usd:.2f}" if summary.cost_estimate_usd is not None else "n/a"
+    cost_line = (
+        "- Cost: none (local): the model ran on this machine, so there is no bill."
+        if m.local
+        else f"- Cost: {cost}. This is an estimate from the price table "
+        f"({summary.prices.source_url}, retrieved {summary.prices.retrieved}); "
+        "the AWS bill is the authority."
+    )
     lines += [
         "",
         "## Tokens, latency and cost",
@@ -300,8 +360,7 @@ def render_summary_md(summary: RunSummary) -> str:
         f"- Judge tokens: {summary.judge_input_tokens:,} in, {summary.judge_output_tokens:,} out.",
         f"- Latency per run (judge excluded): p50 {summary.latency_p50_s:.1f} s, "
         f"p95 {summary.latency_p95_s:.1f} s.",
-        f"- Cost: {cost}. This is an estimate from the price table ({summary.prices.source_url}, "
-        f"retrieved {summary.prices.retrieved}); the AWS bill is the authority.",
+        cost_line,
         "",
         "## Judge calibration",
         "",

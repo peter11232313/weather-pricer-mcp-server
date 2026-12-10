@@ -61,7 +61,7 @@ target 2024, OU seed 42): burn £460.55, normal £464.90, detrended burn £463.7
   real recorded responses (`tests/fixtures/`, re-recorded with `scripts/record_fixtures.py`).
 - `PRICER_URL=http://127.0.0.1:8080 pytest -q -m integration`: against a running pricer.
 
-## Evaluation (spec 002)
+## Evaluation (specs 002 and 003)
 A fixed set of 42 questions (`evals/cases.jsonl`, 7 in each of six categories: tool use, numeric
 fidelity, explanation, caveats, backtest reading, guardrails) is put to Claude on Amazon Bedrock,
 which answers by calling this server's tools against the real pricer. Each answer is graded:
@@ -114,13 +114,43 @@ Known limits of the deterministic checks (the judge does not check numbers eithe
 
 Baseline: _not yet run_ (deferred to the paid phase; a full baseline is estimated at about US$10).
 
+### Local runs with Ollama (spec 003, free)
+The same cases can run against a local model served by [Ollama](https://ollama.com), at no cost
+and without the `[evals]` extra or AWS:
+```bash
+ollama pull qwen3.5:4b                       # any model that lists "tools" in `ollama show`
+export PRICER_URL=http://127.0.0.1:8080
+python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no-judge \
+    --only tu-cities num-jan-2024-ou ex-ou-lower cv-variance-ratio bt-which-best gr-paris
+```
+- **No judge** (`--no-judge`, required for local runs): a case passes when the model answered and
+  every deterministic grader passed. The report calls this the *deterministic-only pass rate*. It
+  is not comparable with a judged run's rate.
+- **Near-repeatable, not identical:** requests send `temperature: 0` and `--seed` (default 42),
+  with `--num-ctx` (default 32768; Ollama's default context is too short for the tool results).
+  Two runs with the same seed, machine, Ollama version and model digest still differed in 3 of 6
+  answers (2 took different tool paths), though every pass/fail verdict matched. Compare runs by
+  their verdicts, and run more than once before reading anything into a difference.
+- **Before any case runs**, the preflight checks that Ollama answers (`--ollama-url`, else
+  `OLLAMA_HOST`, else `http://localhost:11434`), that the model is pulled, and that it supports
+  tools. Then it checks the pricer.
+- **The report** names the provider, Ollama version, model digest and options, and says
+  "cost: none (local)".
+- **Slow on a CPU:** on a 4-core 2017 laptop CPU with no GPU, a two-turn case took 2.5 to 16
+  minutes in the smoke run, and a seven-turn case 37 minutes; raise `--request-timeout` (default
+  1800 s) if turns time out.
+
+A local result is a **smoke result, never a baseline**: a 4B model on a laptop says the loop works
+end to end, not how well Claude uses the tools. Smoke results are in `evals/reports/`.
+
 ## Roadmap
 Free first: everything is built and tested at no cost, and the paid runs happen together at the
 end.
 1. **MCP server** over `/cities`, `/price`, `/backtest` (spec 001).
 2. **Evaluation set** (spec 002): graded questions, a Bedrock runner and judge calibration, all
    tested offline.
-3. **Local model backend**: Ollama as a second model client, so evals run end to end for free.
+3. **Local model backend** (spec 003): Ollama as a second model client and `--no-judge`, so evals
+   run end to end for free.
 4. **Agent and retrieval**: LangGraph agent, LlamaIndex retrieval over specs and decisions; a Dify
    version alongside, developed against the local model.
 5. **Observability**: OpenTelemetry traces and Grafana dashboards (latency, tokens, cost), run

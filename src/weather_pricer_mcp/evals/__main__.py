@@ -1,7 +1,8 @@
 """Command line: ``python -m weather_pricer_mcp.evals run [options]`` (spec 002 "Runner").
 
 The only evals module that reads the environment, prints or exits. The Bedrock client (and the
-``anthropic`` SDK) is imported only when a run starts.
+``anthropic`` SDK) is imported only when a Bedrock run or ``calibrate`` starts; a local Ollama run
+(spec 003) does not need the ``[evals]`` extra.
 """
 
 import argparse
@@ -10,13 +11,16 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import anyio
+import httpx
 from mcp.client import Client
 from mcp.types import TextContent
 
@@ -35,6 +39,11 @@ from weather_pricer_mcp.evals.errors import EvalConfigError, EvalError
 from weather_pricer_mcp.evals.graders import GRADER_VERSION, case_passed, grade_all
 from weather_pricer_mcp.evals.judge import JUDGE_EFFORT, JUDGE_PROMPT, JudgeResult, judge
 from weather_pricer_mcp.evals.model import ModelClient
+from weather_pricer_mcp.evals.ollama import (
+    DEFAULT_OLLAMA_URL,
+    OllamaModelClient,
+    ollama_preflight,
+)
 from weather_pricer_mcp.evals.report import (
     CaseResult,
     PriceTable,
@@ -57,6 +66,16 @@ line."""
 DEFAULT_MODEL = "anthropic.claude-sonnet-5-5"
 DEFAULT_JUDGE = "anthropic.claude-opus-5-5"
 DEFAULT_EFFORT = "medium"
+DEFAULT_SEED = 42
+"""Spec 003 decision 3."""
+DEFAULT_NUM_CTX = 32768
+"""Spec 003 decision 6: the default context is too short for the tool results."""
+DEFAULT_REQUEST_TIMEOUT_S = 1800
+"""Spec 003 decision 7: a turn took up to 686 s on the owner's CPU."""
+OLLAMA_PREFLIGHT_TIMEOUT_S = 30.0
+OLLAMA_DEFAULT_PORT = 11434
+OLLAMA_EFFORT = "n/a (ollama)"
+"""Ollama has no effort setting; recorded instead of the unused ``--effort``."""
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -84,6 +103,32 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     run.add_argument("--only", nargs="*", default=None, help="run only these case ids")
     run.add_argument("--max-tool-calls", type=int, default=MAX_TOOL_CALLS)
     run.add_argument("--pricer-version", default="unknown", help="recorded in the report")
+    run.add_argument(
+        "--provider",
+        choices=("bedrock", "ollama"),
+        default="bedrock",
+        help="where the model under test runs (ollama: local, needs --no-judge)",
+    )
+    run.add_argument(
+        "--no-judge",
+        action="store_true",
+        help="call no judge: a case passes on the deterministic graders alone",
+    )
+    run.add_argument("--seed", type=int, default=DEFAULT_SEED, help="ollama: sampling seed")
+    run.add_argument(
+        "--num-ctx", type=int, default=DEFAULT_NUM_CTX, help="ollama: context window (tokens)"
+    )
+    run.add_argument(
+        "--request-timeout",
+        type=float,
+        default=DEFAULT_REQUEST_TIMEOUT_S,
+        help="ollama: seconds to wait for one model reply",
+    )
+    run.add_argument(
+        "--ollama-url",
+        default=None,
+        help=f"ollama: server URL (default: OLLAMA_HOST, else {DEFAULT_OLLAMA_URL})",
+    )
     cal = sub.add_parser(
         "calibrate", help="judge the owner-scored answers and report agreement (no pricer)"
     )
@@ -151,9 +196,10 @@ def _progress_writer(raw: Path) -> Callable[[Transcript], None]:
     return on_transcript
 
 
-def _default_out(model: str, label: str = "") -> Path:
+def _default_out(model: str, label: str = "", *, strip_prefix: bool = True) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    name = re.sub(r"[^A-Za-z0-9._-]", "-", model.rsplit(".", 1)[-1])
+    # Bedrock ids drop their "anthropic." prefix; local names such as qwen3.5:4b are kept whole.
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", model.rsplit(".", 1)[-1] if strip_prefix else model)
     return Path("evals/results") / f"{stamp}-{label + '-' if label else ''}{name}"
 
 
@@ -177,11 +223,14 @@ async def grade_and_judge(
     client: ModelClient,
     methods_text: str,
     judge_id: str,
+    *,
+    no_judge: bool = False,
 ) -> list[CaseResult]:
     """Grades every transcript and asks the judge about the answered ones.
 
     Runs that did not end with an answer have already failed; judging them would only spend
-    tokens, so they get `JudgeResult.not_judged`.
+    tokens, so they get `JudgeResult.not_judged`. With ``no_judge`` (spec 003) no run is judged
+    and the deterministic-only pass rule applies.
 
     Args:
         transcripts: The runs.
@@ -189,6 +238,7 @@ async def grade_and_judge(
         client: The model client for the judge.
         methods_text: The ``describe_methods`` text.
         judge_id: The judge model id.
+        no_judge: Never call the judge (``--no-judge``).
 
     Returns:
         One result per transcript, in order.
@@ -198,7 +248,7 @@ async def grade_and_judge(
     for transcript in transcripts:
         case = by_id[transcript.case_id]
         graders = grade_all(case, transcript, methods_text=methods_text)
-        if transcript.outcome != Outcome.ANSWERED:
+        if no_judge or transcript.outcome != Outcome.ANSWERED:
             verdict = JudgeResult.not_judged()
         else:
             verdict = await judge(
@@ -209,7 +259,7 @@ async def grade_and_judge(
                 judge_id=judge_id,
                 tool_calls=transcript.tool_calls,
             )
-        passed = case_passed(case, transcript, graders, verdict)
+        passed = case_passed(case, transcript, graders, verdict, deterministic_only=no_judge)
         results.append(CaseResult(case, transcript, graders, verdict, passed))
     return results
 
@@ -220,8 +270,10 @@ async def _run(
     prices: PriceTable,
     settings: Settings,
     client: ModelClient,
-    region: str,
     out: Path,
+    *,
+    effort: str,
+    meta_fields: dict[str, Any],
 ) -> int:
     try:
         methods = await _check_pricer_and_read_methods(settings)
@@ -235,25 +287,31 @@ async def _run(
         client,
         HttpPricerClient(settings),
         model_id=args.model,
-        effort=args.effort,
+        effort=effort,
         repeats=args.repeats,
         max_tool_calls=args.max_tool_calls,
         on_transcript=_progress_writer(out / RAW_TRANSCRIPTS),
     )
-    print(f"judging with {args.judge}", file=sys.stderr)
-    results = await grade_and_judge(transcripts, cases, client, methods, args.judge)
+    if args.no_judge:
+        print("no judge: deterministic-only pass rule", file=sys.stderr)
+    else:
+        print(f"judging with {args.judge}", file=sys.stderr)
+    results = await grade_and_judge(
+        transcripts, cases, client, methods, args.judge, no_judge=args.no_judge
+    )
     meta = RunMeta(
         model_id=args.model,
         judge_id=args.judge,
-        model_effort=args.effort,
+        model_effort=effort,
         judge_effort=JUDGE_EFFORT,
-        region=region,
         repeats=args.repeats,
         pricer_version=args.pricer_version,
         server_sha=_server_sha(),
         judge_prompt_sha256=_sha256(JUDGE_PROMPT),
         methods_sha256=_sha256(methods),
         grader_version=GRADER_VERSION,
+        judged=not args.no_judge,
+        **meta_fields,
     )
     summary = summarise(results, meta, prices)
     write_run(out, results, summary)
@@ -264,6 +322,48 @@ async def _run(
     return 0
 
 
+def ollama_url(flag: str | None, env: Mapping[str, str]) -> str:
+    """The Ollama server URL: the flag, else ``OLLAMA_HOST``, else the default.
+
+    ``OLLAMA_HOST`` is also the server's bind address, so it may lack a scheme or a port, or be
+    ``0.0.0.0``, which is not a usable client address. As in Ollama's own client, a value without
+    a scheme gets ``http://`` and, without a port, 11434. A URL with an explicit scheme keeps
+    its port (or the scheme's default), since it may point at a proxy.
+
+    Args:
+        flag: ``--ollama-url``, or None.
+        env: The environment.
+
+    Returns:
+        A URL such as ``http://localhost:11434``, without a trailing slash.
+    """
+    raw = flag or env.get("OLLAMA_HOST") or DEFAULT_OLLAMA_URL
+    bare = "://" not in raw
+    url = httpx.URL(f"http://{raw}" if bare else raw)
+    if bare and url.port is None:
+        url = url.copy_with(port=OLLAMA_DEFAULT_PORT)
+    if url.host == "0.0.0.0":
+        url = url.copy_with(host="127.0.0.1")
+    return str(url).rstrip("/")
+
+
+def _load_run_inputs(args: argparse.Namespace) -> tuple[Settings, list[Case], PriceTable]:
+    """The pricer settings, the selected cases and the price table (no network).
+
+    Raises:
+        EvalError: A missing setting, a bad case file or price table, or an unknown ``--only``.
+        ValueError: A malformed setting.
+    """
+    settings = Settings.from_env(os.environ)
+    cases = load_cases(args.cases)
+    if args.only:
+        unknown = sorted(set(args.only) - {c.id for c in cases})
+        if unknown:
+            raise EvalConfigError(f"unknown case id(s) in --only: {', '.join(unknown)}")
+        cases = [c for c in cases if c.id in set(args.only)]
+    return settings, cases, load_prices(args.prices)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Runs the command.
 
@@ -271,9 +371,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Arguments without the program name; ``None`` reads ``sys.argv``.
 
     Returns:
-        The exit code: 0, or 1 when the run cannot start (region, credentials, files, SDK).
+        The exit code: 0, or 1 when the run cannot start (region, credentials, Ollama, files,
+        SDK).
     """
     args = parse_args(argv)
+    if args.command == "run" and args.repeats < 1:
+        # Checked before any preflight, so a bad argument costs no request (either provider).
+        print("error: --repeats must be at least 1", file=sys.stderr)
+        return 1
+    if args.command == "run" and args.provider == "ollama":
+        return _main_ollama(args)
     try:
         from weather_pricer_mcp.evals import bedrock
     except ImportError as e:
@@ -283,23 +390,74 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _main_calibrate(args, bedrock)
     try:
         aws = bedrock.bedrock_preflight(os.environ)
-        settings = Settings.from_env(os.environ)
-        cases = load_cases(args.cases)
-        if args.only:
-            unknown = sorted(set(args.only) - {c.id for c in cases})
-            if unknown:
-                raise EvalConfigError(f"unknown case id(s) in --only: {', '.join(unknown)}")
-            cases = [c for c in cases if c.id in set(args.only)]
-        prices = load_prices(args.prices)
+        settings, cases, prices = _load_run_inputs(args)
     except (EvalError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    if args.repeats < 1:
-        print("error: --repeats must be at least 1", file=sys.stderr)
-        return 1
     out = args.out or _default_out(args.model)
     client = bedrock.client_from_settings(aws)
-    return anyio.run(_run, args, cases, prices, settings, client, aws.region, out)
+    return anyio.run(
+        partial(
+            _run,
+            args,
+            cases,
+            prices,
+            settings,
+            client,
+            out,
+            effort=args.effort,
+            meta_fields={"region": aws.region},
+        )
+    )
+
+
+def _main_ollama(args: argparse.Namespace) -> int:
+    """``run --provider ollama`` (spec 003): the Ollama preflight first, then the shared run.
+
+    Args:
+        args: The parsed arguments.
+
+    Returns:
+        The exit code: 0, or 1 without ``--no-judge`` (decision 9), when the preflight fails, or
+        when the files or settings are invalid.
+    """
+    if not args.no_judge:
+        print(
+            "error: local runs need --no-judge (spec 003 decision 4): the judge is a Bedrock model",
+            file=sys.stderr,
+        )
+        return 1
+    url = ollama_url(args.ollama_url, os.environ)
+    try:
+        info = ollama_preflight(url, args.model, timeout_s=OLLAMA_PREFLIGHT_TIMEOUT_S)
+        settings, cases, prices = _load_run_inputs(args)
+    except (EvalError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    out = args.out or _default_out(args.model, "ollama", strip_prefix=False)
+    client = OllamaModelClient(
+        url, seed=args.seed, num_ctx=args.num_ctx, timeout_s=args.request_timeout
+    )
+    meta_fields: dict[str, Any] = {
+        "region": "",
+        "provider": "ollama",
+        "ollama_version": info.version,
+        "model_digest": info.digest,
+        "options": client.options,
+    }
+    return anyio.run(
+        partial(
+            _run,
+            args,
+            cases,
+            prices,
+            settings,
+            client,
+            out,
+            effort=OLLAMA_EFFORT,
+            meta_fields=meta_fields,
+        )
+    )
 
 
 def _main_calibrate(args: argparse.Namespace, bedrock: ModuleType) -> int:
