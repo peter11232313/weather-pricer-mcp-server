@@ -29,9 +29,8 @@ _Last updated: 2026-12-10_
   - 561 tests; two code review rounds PASS, their SHOULDs taken.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004 (LangGraph agent) drafted (`docs/specs/004-langgraph-agent.md`, branch
-   `docs/004-agent-spec`): waiting on the owner's answers to its 4 open questions. Retrieval is
-   spec 005; Dify is deferred (DEVELOPMENT-LOG 5.1).
+1. Spec 004 (LangGraph agent) approved (decisions in the spec and DEVELOPMENT-LOG 5.2); spec PR,
+   then build it with /new-feature. Retrieval is spec 005; Dify is deferred (5.1).
 2. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
    date range) fail traceability; decide whether to exempt simple date spans.
 3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
@@ -47,4 +46,4 @@ _Last updated: 2026-12-10_
    should read "roughly £450 to £680" for the Nov-Mar 2024 call, strike 1,800.
 
 ## Open questions
-- Spec 004's four (agent design, LangChain or not, Ollama `format`, comparison budget).
+- None.

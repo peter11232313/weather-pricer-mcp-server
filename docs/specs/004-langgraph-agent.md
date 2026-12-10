@@ -1,8 +1,7 @@
 # 004 — A LangGraph agent over the pricer tools
 
-_Status: draft for the owner's review (2026-12-10). Scope set by the owner: the agent only;
-retrieval (LlamaIndex) is spec 005; Dify is deferred. Nothing is built until the open questions
-are answered._
+_Status: approved by the owner (2026-12-10); decisions below. Scope: the agent only; retrieval
+(LlamaIndex) is spec 005; Dify is deferred. Ready for /new-feature._
 
 ## Why
 Step 4 of the roadmap. So far the "agent" is a bare loop in the eval runner: the model asks for
@@ -38,10 +37,10 @@ In (new package `weather_pricer_mcp.agent`, optional extra `[agent]`):
   `summary.md` names the system, and the number of guard rejections per run.
 - **Model access through the existing `ModelClient`.** The nodes call the same Ollama and Bedrock
   clients as the runner. LangGraph supplies the graph, the state and the control flow; no
-  LangChain chat model (open question 2).
+  LangChain chat model (decision 2).
 - **Ollama structured output:** the Ollama client sends `format` (the JSON schema) when a request
   has `output_schema`. This reverses the spec 003 mapping line "not sent: only a judge uses it";
-  that decision's reason (no local judge) is unchanged (open question 3).
+  that decision's reason (no local judge) is unchanged (decision 3).
 - **A small command for trying the agent by hand:**
   `python -m weather_pricer_mcp.agent "Price a London January call, strike 400, £20 a point"`.
   It prints the plan, each tool call (or guard rejection) and the answer.
@@ -117,20 +116,19 @@ goes in the PR description.
 - [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
   README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated; the new dependency justified in the PR.
 
-## Open questions (owner)
-1. **Agent design: plan plus guard (proposed), or something else?** The alternatives are a plain
-   ReAct graph (LangGraph's prebuilt agent; nothing new to measure against the plain runner), or
-   a model self-review node after each tool request. Self-review catches more kinds of mistake,
-   but adds one model turn per call, about 5-15 minutes each on this CPU. The deterministic guard
-   costs nothing per call and targets the failure the smoke run showed.
-2. **LangGraph with our own `ModelClient` (proposed), or LangChain chat models with
-   `langchain-mcp-adapters`?** The proposal adds one dependency, reuses the tested Ollama and
-   Bedrock clients, and keeps transcripts identical, so the comparison is fair. The LangChain
-   route is the more common pattern in job ads, but it adds about four packages and a second
-   implementation of the provider conversions, and its transcripts would need mapping.
-3. **Send Ollama's `format` for structured output** (the plan step needs it)? Without it, the
-   plan would be parsed from free text, and a 4B model's free text is unreliable.
-4. **Comparison budget.** Two agent runs on the 6 cases take about 2.5-4 hours of CPU (the plan
-   step adds one turn per case). The plain runs from spec 003 are reused, not repeated. Is that
-   enough, or should the plain system also run again in the same session, so both use the same
-   loaded-model conditions (+2-3 hours)?
+## Decisions (owner, 2026-12-10)
+1. **Plan plus a deterministic guard.** It targets the failure the smoke run showed and costs no
+   model turn per call. A plain ReAct graph would add nothing to measure; a model self-review node
+   would cost 5-15 minutes per call on this CPU.
+2. **LangGraph with the existing `ModelClient`**, not LangChain chat models or
+   `langchain-mcp-adapters`. One new dependency, the tested Ollama and Bedrock clients reused, and
+   transcripts identical to the plain runner's, so the comparison is fair.
+3. **The Ollama client sends `format`** when a request has `output_schema`, so the plan arrives as
+   valid JSON. This reverses spec 003's mapping line for `output_schema`; there is still no local
+   judge.
+4. **Comparison budget: two agent runs on the 6 cases**, reusing spec 003's two plain runs
+   (`evals/reports/2026-12-10-ollama-smoke/`) rather than repeating them. The report says that
+   the plain runs come from an earlier session.
+
+## Open questions
+- None.
