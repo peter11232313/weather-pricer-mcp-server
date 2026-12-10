@@ -13,7 +13,6 @@ from collections.abc import Sequence
 
 import anyio
 
-from weather_pricer_mcp.agent.graph import run_agent_case
 from weather_pricer_mcp.client import HttpPricerClient
 from weather_pricer_mcp.config import Settings
 from weather_pricer_mcp.evals.__main__ import (
@@ -92,10 +91,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Arguments without the program name; ``None`` reads ``sys.argv``.
 
     Returns:
-        0 when the agent ran (whatever its outcome), 1 when Ollama, the model or the pricer is not
-        usable (no question is sent then).
+        0 when the agent ran (whatever its outcome), 1 when the ``[agent]`` extra is missing or
+        Ollama, the model or the pricer is not usable (no question is sent then).
     """
     args = parse_args(argv)
+    try:
+        from weather_pricer_mcp.agent.graph import run_agent_case
+    except ImportError as e:
+        print(f"error: the agent needs the [agent] extra ({e})", file=sys.stderr)
+        return 1
     url = ollama_url(args.ollama_url, os.environ)
     try:
         ollama_preflight(url, args.model, timeout_s=OLLAMA_PREFLIGHT_TIMEOUT_S)
@@ -119,6 +123,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             repeat=1,
         )
 
+    if hasattr(sys.stdout, "reconfigure"):
+        # A redirected Windows console may not encode every character of a model's answer.
+        sys.stdout.reconfigure(errors="replace")
     print(render(anyio.run(run)))
     return 0
 

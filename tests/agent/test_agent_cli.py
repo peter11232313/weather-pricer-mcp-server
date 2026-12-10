@@ -171,6 +171,8 @@ def test_agent_main_prints_the_plan_each_call_and_the_answer(
     out = capsys.readouterr().out
     lines = out.splitlines()
     assert "plan" in out.lower()
+    plan_block = out.split("Plan:", 1)[1].split("Tool calls:", 1)[0]
+    assert json.loads(plan_block) == EXAMPLE_PLAN  # the plan itself is printed, as JSON
     for term in ("months", "strike_hdd_deg_c", "tick_gbp_per_deg_c", "target_season_year"):
         assert term in out
     assert any("list_cities" in line and "ok" in line for line in lines)
@@ -179,3 +181,21 @@ def test_agent_main_prints_the_plan_each_call_and_the_answer(
     assert ANSWER in out
     assert "/price" not in [r.url.path for r in router.pricer_requests]
     assert QUESTION in json.dumps(router.ollama.chat_bodies[0], ensure_ascii=False)
+
+
+def test_agent_main_without_langgraph_exits_1_naming_the_agent_extra() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "sys.modules['langgraph'] = None\n"
+        "from weather_pricer_mcp.agent.__main__ import main\n"
+        "sys.exit(main(['Price a London January call']))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=False
+    )
+    assert done.returncode == 1, done.stderr
+    assert "[agent]" in done.stderr
+    assert "Traceback" not in done.stderr
