@@ -88,14 +88,16 @@ def build_chat_body(req: ModelRequest, *, seed: int, num_ctx: int) -> dict[str, 
     """The ``/api/chat`` body for ``req`` (pure).
 
     Args:
-        req: The neutral request. ``effort`` and ``output_schema`` are not sent: Ollama has no
-            effort, and only a judge uses a schema (no local judge; decision 4).
+        req: The neutral request. ``effort`` is not sent: Ollama has no effort.
+            ``output_schema``, when given, is sent as ``format`` (spec 004 decision 3: the
+            agent's plan step); requests without one, such as the tool loop's, send none.
         seed: The sampling seed (decision 3).
         num_ctx: The context window in tokens, sent explicitly (decision 6).
 
     Returns:
         The body: system first, tools in function form, no streaming, options with
-        ``num_predict``, ``num_ctx``, ``temperature`` 0 and the seed. Thinking is never sent.
+        ``num_predict``, ``num_ctx``, ``temperature`` 0 and the seed, and ``format`` when there
+        is a schema. Thinking is never sent.
     """
     body: dict[str, Any] = {"model": req.model, "messages": _messages(req)}
     if req.tools:
@@ -110,6 +112,8 @@ def build_chat_body(req: ModelRequest, *, seed: int, num_ctx: int) -> dict[str, 
             }
             for t in req.tools
         ]
+    if req.output_schema is not None:
+        body["format"] = req.output_schema
     body["stream"] = False
     body["options"] = {
         "num_predict": req.max_tokens,
