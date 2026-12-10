@@ -105,7 +105,7 @@ async def test_ollama_e2e_one_tool_call_then_answer_passes_deterministic_only() 
     assert call.arguments == PRICE_TOOL_ARGS
     assert call.is_error is False
     assert len(pricer.price_requests) == 1  # the real tool ran against the fixture pricer
-    assert "460.55" in call.result_text
+    assert "460.54545454545456" in call.result_text  # the pricer's value, unrounded
     tool_messages = [m for m in fake.chat_bodies[1]["messages"] if m["role"] == "tool"]
     assert tool_messages == [
         {"role": "tool", "tool_name": "price_contract", "content": call.result_text}
