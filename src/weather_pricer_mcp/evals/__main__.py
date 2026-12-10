@@ -166,8 +166,14 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-async def _check_pricer_and_read_methods(settings: Settings) -> str:
+async def check_pricer_and_read_methods(settings: Settings) -> str:
     """Checks the pricer answers (``list_cities``) and returns the methods text.
+
+    Args:
+        settings: Where the pricer is (``PRICER_URL``).
+
+    Returns:
+        The ``describe_methods`` text.
 
     Raises:
         EvalConfigError: The pricer is not reachable or answers with an error.
@@ -283,7 +289,7 @@ async def _run(
     case_runner: CaseRunner = run_case,
 ) -> int:
     try:
-        methods = await _check_pricer_and_read_methods(settings)
+        methods = await check_pricer_and_read_methods(settings)
         _prepare_out(out)
     except EvalConfigError as e:
         print(f"error: {e}", file=sys.stderr)
