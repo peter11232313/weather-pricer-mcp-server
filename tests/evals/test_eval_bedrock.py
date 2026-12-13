@@ -130,6 +130,26 @@ def test_build_message_params_schema_goes_in_output_config_format() -> None:
         assert name not in params, name
 
 
+def test_build_message_params_ignores_thinking_false() -> None:
+    # Spec 004 Amendment B: the plan's thinking=False is for Ollama; Claude keeps adaptive.
+    default = _request()
+    off = ModelRequest(
+        model=default.model,
+        max_tokens=default.max_tokens,
+        system=default.system,
+        messages=default.messages,
+        tools=default.tools,
+        effort=default.effort,
+        output_schema=default.output_schema,
+        thinking=False,
+    )
+
+    params = build_message_params(off)
+
+    assert params == build_message_params(default)
+    assert params["thinking"] == {"type": "adaptive"}
+
+
 # --- the wire body through the SDK -----------------------------------------------------------
 
 

@@ -76,6 +76,25 @@ def test_cli_run_system_agent_ollama_sends_the_plan_schema_as_format_then_tools(
 
 
 @pytest.mark.usefixtures("local_env")
+def test_cli_run_system_agent_ollama_plan_body_sends_think_false_act_bodies_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Spec 004 Amendment B: `"think": false` on the plan call only.
+    from weather_pricer_mcp.evals.__main__ import main
+
+    router = Router(FakeOllama(chat=_agent_chat()), pricer_up=True)
+    _route_httpx(monkeypatch, router)
+
+    code = main(_run_argv(tmp_path))
+
+    assert code == 0
+    plan, *act = router.ollama.chat_bodies
+    assert plan["think"] is False
+    assert len(act) == 3
+    assert all("think" not in body for body in act)
+
+
+@pytest.mark.usefixtures("local_env")
 def test_cli_run_system_agent_ollama_guard_rejection_never_reaches_the_pricer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

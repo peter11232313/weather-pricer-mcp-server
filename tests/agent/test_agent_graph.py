@@ -140,6 +140,17 @@ async def test_run_agent_case_act_requests_have_the_server_tools_and_the_plan_in
 
 
 @pytest.mark.anyio
+async def test_run_agent_case_plan_request_has_thinking_off_act_requests_default() -> None:
+    # Spec 004 Amendment B: only the plan call turns thinking off.
+    _, client = await _run_agent(_price_script(JAN_ONLY_ARGS))
+
+    plan, *act = client.requests
+    assert plan.thinking is False
+    assert len(act) == 2
+    assert all(req.thinking is True for req in act)
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     "plan_turn",
     [

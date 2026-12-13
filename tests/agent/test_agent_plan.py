@@ -11,6 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from agent.agent_support import EXAMPLE_PLAN, OUT_OF_SCOPE_PLAN
+from eval_support import REPO_ROOT
 
 
 def test_plan_example_json_validates_to_the_typed_terms() -> None:
@@ -188,3 +189,54 @@ def test_parse_plan_accepts_whole_numbers_for_strike_and_tick() -> None:
         json.dumps({**EXAMPLE_PLAN, "strike_hdd_deg_c": 400, "tick_gbp_per_deg_c": 20})
     )
     assert (plan.strike_hdd_deg_c, plan.tick_gbp_per_deg_c) == (400, 20)
+
+
+# --- Amendment B: the prompt names the fields, one worked example, in_scope last ---------------
+
+
+def test_plan_prompt_describes_every_schema_field() -> None:
+    from weather_pricer_mcp.agent.plan import PLAN_PROMPT, PLAN_SCHEMA
+
+    missing = [key for key in PLAN_SCHEMA["properties"] if f"- {key}:" not in PLAN_PROMPT]
+
+    assert missing == []
+
+
+def test_plan_prompt_example_is_in_the_prompt_and_parses() -> None:
+    from weather_pricer_mcp.agent.plan import (
+        PLAN_EXAMPLE_JSON,
+        PLAN_EXAMPLE_QUESTION,
+        PLAN_PROMPT,
+        parse_plan,
+    )
+
+    assert PLAN_EXAMPLE_QUESTION in PLAN_PROMPT
+    assert PLAN_EXAMPLE_JSON in PLAN_PROMPT
+    plan = parse_plan(PLAN_EXAMPLE_JSON)
+    assert plan.in_scope is True
+    assert plan.months == ["11", "12", "01", "02"]
+
+
+def test_plan_prompt_example_matches_no_eval_case() -> None:
+    from weather_pricer_mcp.agent.plan import PLAN_EXAMPLE_JSON, PLAN_EXAMPLE_QUESTION, parse_plan
+
+    lines = [
+        line
+        for line in (REPO_ROOT / "evals" / "cases.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    city = parse_plan(PLAN_EXAMPLE_JSON).city
+
+    assert lines
+    assert all(json.loads(line)["question"] != PLAN_EXAMPLE_QUESTION for line in lines)
+    assert city is not None
+    assert [line for line in lines if city.lower() in line.lower()] == []
+
+
+def test_plan_schema_in_scope_is_the_last_property() -> None:
+    from weather_pricer_mcp.agent.plan import PLAN_EXAMPLE_JSON, PLAN_SCHEMA
+
+    keys = list(PLAN_SCHEMA["properties"])
+
+    assert keys[-1] == "in_scope"
+    assert list(json.loads(PLAN_EXAMPLE_JSON)) == keys

@@ -160,6 +160,34 @@ def test_build_chat_body_with_output_schema_sends_it_as_format() -> None:
     assert "effort" not in body["options"]
 
 
+def test_build_chat_body_thinking_false_sends_think_false() -> None:
+    # Spec 004 Amendment B: the plan call turns the model's thinking off.
+    from weather_pricer_mcp.evals.ollama import build_chat_body
+
+    default = build_chat_body(_second_turn_request(), seed=42, num_ctx=32768)
+
+    body = build_chat_body(_second_turn_request(thinking=False), seed=42, num_ctx=32768)
+
+    assert body["think"] is False
+    assert {k: v for k, v in body.items() if k != "think"} == default
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [None, {"type": "object", "properties": {}, "additionalProperties": False}],
+    ids=["no-schema", "schema"],
+)
+def test_build_chat_body_default_sends_no_think_key(schema: dict[str, Any] | None) -> None:
+    from weather_pricer_mcp.evals.ollama import build_chat_body
+
+    req = _second_turn_request(output_schema=schema)
+
+    body = build_chat_body(req, seed=42, num_ctx=32768)
+
+    assert req.thinking is True  # the default
+    assert "think" not in body
+
+
 @pytest.mark.parametrize(("seed", "num_ctx", "max_tokens"), [(42, 32768, 16000), (7, 8192, 512)])
 def test_build_chat_body_options_carry_max_tokens_num_ctx_temperature_0_and_seed(
     seed: int, num_ctx: int, max_tokens: int

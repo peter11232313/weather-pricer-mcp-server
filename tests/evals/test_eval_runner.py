@@ -124,6 +124,15 @@ async def test_run_case_first_request_has_tools_server_instructions_and_the_ques
 
 
 @pytest.mark.anyio
+async def test_run_case_requests_keep_thinking_default() -> None:
+    # Spec 004 Amendment B: only the agent's plan call turns thinking off.
+    _, client = await _run(_spec_case(), _two_turn_script())
+
+    assert len(client.requests) == 2
+    assert all(req.thinking is True for req in client.requests)
+
+
+@pytest.mark.anyio
 async def test_run_case_executes_tool_calls_and_returns_all_results_in_one_user_message() -> None:
     script = _two_turn_script()
     assistant_content = script[0].content
