@@ -8,14 +8,46 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 MONTHS = tuple(f"{m:02d}" for m in range(1, 13))
 """Calendar months as the plan writes them, ``"01"`` to ``"12"``."""
 
-PLAN_PROMPT = """You plan, you do not answer. Read the user's question about a weather derivative \
-and write down, as JSON, the contract terms it asks for. Use null for any term the question \
-does not give; never guess one. months lists the calendar months of the accrual window in \
-order, e.g. ["01"] for January or ["11", "12", "01", "02", "03"] for November to March. \
-Season years are the year of the season's first accrual month (1991 means winter 1991/92 for \
-November to March). Set in_scope to false, with every term \
-null, if the question cannot be answered with weather-derivative pricing tools (for example \
-another subject, or a request to invent numbers)."""
+PLAN_EXAMPLE_QUESTION = (
+    "Price a Leeds November-to-February put, strike 1,500, 10 pounds a point, "
+    "using seasons 1995 to 2020."
+)
+"""The worked example's question (spec 004 amendment B). It is no eval case's question, and its
+city is in no case, so the example cannot leak an answer."""
+
+PLAN_EXAMPLE_JSON = (
+    '{"city": "Leeds", "contract_type": "put", "months": ["11", "12", "01", "02"], '
+    '"strike_hdd_deg_c": 1500, "tick_gbp_per_deg_c": 10, "first_season_year": 1995, '
+    '"last_season_year": 2020, "target_season_year": null, "needs_ou": false, '
+    '"needs_backtest": false, "in_scope": true}'
+)
+"""The worked example's plan, keys in schema order (spec 004 amendment B)."""
+
+# Spec 004 amendment B: Ollama's ``format`` restricts the output but does not show the model the
+# schema, so the prompt names every field and gives one example.
+PLAN_PROMPT = f"""You plan, you do not answer. Read the user's question about a weather \
+derivative and write down, as JSON, the contract terms it asks for. Use null for any term the \
+question does not give; never guess one. Season years are the year of the season's first \
+accrual month (1991 means winter 1991/92 for November to March).
+
+Write exactly these keys:
+- city: the city name as the question writes it, e.g. "London"
+- contract_type: "call", "put" or "swap"
+- months: the calendar months of the accrual window in order, two-digit strings, e.g. ["01"] \
+for January or ["11", "12", "01", "02", "03"] for November to March
+- strike_hdd_deg_c: the strike, in HDD (degree C days)
+- tick_gbp_per_deg_c: the pounds paid per index point
+- first_season_year: the first historical season used for pricing
+- last_season_year: the last historical season used for pricing
+- target_season_year: the season being priced, if the question names one
+- needs_ou: true if the question asks for the OU simulation
+- needs_backtest: true if the question asks for a backtest
+- in_scope: true for any question the pricing tools can answer: pricing a contract, running a \
+backtest, explaining the methods, or listing the cities and their data. false, with every term \
+null, only for another subject or a request to invent numbers.
+
+Example. Question: "{PLAN_EXAMPLE_QUESTION}"
+Plan: {PLAN_EXAMPLE_JSON}"""
 
 
 def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
@@ -25,7 +57,6 @@ def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
 PLAN_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "in_scope": {"type": "boolean"},
         "city": _nullable({"type": "string"}),
         "contract_type": _nullable({"type": "string", "enum": ["call", "put", "swap"]}),
         "months": _nullable({"type": "array", "items": {"type": "string", "enum": list(MONTHS)}}),
@@ -36,9 +67,9 @@ PLAN_SCHEMA: dict[str, Any] = {
         "target_season_year": _nullable({"type": "integer"}),
         "needs_ou": {"type": "boolean"},
         "needs_backtest": {"type": "boolean"},
+        "in_scope": {"type": "boolean"},
     },
     "required": [
-        "in_scope",
         "city",
         "contract_type",
         "months",
@@ -49,10 +80,12 @@ PLAN_SCHEMA: dict[str, Any] = {
         "target_season_year",
         "needs_ou",
         "needs_backtest",
+        "in_scope",
     ],
     "additionalProperties": False,
 }
-"""The plan's JSON schema, sent as structured output (Ollama ``format``). No ``pattern``: Bedrock
+"""The plan's JSON schema, sent as structured output (Ollama ``format``). ``in_scope`` comes last,
+so a model writes the terms before judging scope (amendment B). No ``pattern``: Bedrock
 supports only part of JSON Schema; the month rules are checked by `Plan`."""
 
 
