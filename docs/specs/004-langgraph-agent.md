@@ -1,6 +1,6 @@
 # 004 — A LangGraph agent over the pricer tools
 
-_Status: approved by the owner (2026-12-10); decisions below. Scope: the agent only; retrieval
+_Status: approved by the owner (2026-12-10); decisions below; amendment B approved 2026-12-13. Scope: the agent only; retrieval
 (LlamaIndex) is spec 005; Dify is deferred. Ready for /new-feature._
 
 ## Why
@@ -144,6 +144,58 @@ goes in the PR description.
 7. **Amendment: backtests are guarded on `first_season_year` only.** `run_backtest` takes a
    target range (`first_target_season_year`, `last_target_season_year`) that the plan does not
    have; the plan schema stays small for a 4B model. City and the price terms are still checked.
+
+8. **Amendment B: thinking off for the Ollama plan call, and the plan fields described in the
+   prompt** (see below). Decision 3 still holds: `format` keeps the key names and types right,
+   and the prompt gives the keys their meaning.
+
+## Amendment B — plan step fix (owner, 2026-12-13)
+
+**Why.** The first agent smoke run (2026-12-11) stopped after 2 of 6 cases, both
+`plan: Ollama did not answer within 1800 s`. Probes on 2026-12-13 (DEVELOPMENT-LOG 5.10):
+
+| Plan call | Result |
+| --- | --- |
+| Current prompt, `format` on, thinking on | Over 15 min, no JSON: the model keeps re-reading the `in_scope` rule |
+| Thinking off | About 35 s, valid JSON, but every term null and `in_scope: false`, even for the London January question |
+| Thinking off, no `format` | Correct values under invented key names (`location`, `strike`, ...) |
+| Thinking off, `format` on, fields described, `in_scope` last | About 40 s; both plans correct and valid under `parse_plan` |
+
+Ollama's `format` only restricts which tokens the model may output; it doesn't show the model the
+schema. The prompt never named the fields, so a forced but meaningless key got `null`. Evidence:
+2 cases, 1 run each; the three changes were not tested one at a time.
+
+**Changes**
+1. **Plan prompt.** It names every plan field with its meaning, says when `in_scope` is true (any
+   question the tools answer, listing cities included) and when it is false, and gives one worked
+   example. The example's question is no eval case's question, and its city is in no case.
+2. **Plan schema.** `in_scope` becomes the last property. Same fields, types and required set;
+   `parse_plan` unchanged.
+3. **Thinking off for the plan call.** A new `ModelRequest` field `thinking: bool = True`. The
+   Ollama client sends `"think": false` only when it is False, and no `think` key otherwise. The
+   Bedrock client ignores the field and keeps adaptive thinking (owner: the fix is for the small
+   local model; Claude's plan step is untested until the paid phase). The plan node sets it to
+   False; the act node and the plain runner do not set it.
+
+**Acceptance criteria**
+- [ ] **Prompt names the fields.** Every `PLAN_SCHEMA` property appears in `PLAN_PROMPT`. The
+  example plan in the prompt passes `parse_plan`. Its question matches no question in
+  `evals/cases.jsonl`, and its city appears in no case.
+- [ ] **`in_scope` last.** It is the last key of `PLAN_SCHEMA["properties"]`. The property set and
+  `required` set are unchanged, and the existing plan tests pass.
+- [ ] **Ollama `think`.** A request with `thinking=False` sends `"think": false`. A request with the
+  default sends no `think` key; the spec 003 request fixture and every existing Ollama body test
+  still match.
+- [ ] **Bedrock ignores it.** `build_message_params` gives identical parameters for
+  `thinking=False` and the default (adaptive thinking kept).
+- [ ] **Plan node.** The plan request has `thinking=False`; act requests keep the default (a fake
+  model records the requests).
+- [ ] **Plain runs unchanged.** The golden report files are byte for byte the same, and every spec
+  002/003 test passes.
+- [ ] **Probe recorded.** DEVELOPMENT-LOG 5.10 holds the four probes and the reasoning above.
+
+The smoke comparison criterion above is unchanged and runs after this amendment; the 2026-12-11
+partial run is not used.
 
 ## Open questions
 - None.
