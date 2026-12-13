@@ -3,7 +3,8 @@
 Talks to Ollama's native ``/api/chat`` with ``httpx`` (a core dependency), so a local run needs
 no ``[evals]`` extra. The neutral request (Messages-API shaped) is converted to Ollama's chat
 format and the reply back; the runner, graders and report are unchanged. Thinking is kept in the
-response for the transcript but never sent back (decision 5). Ollama's tool messages have no
+response for the transcript but never sent back (decision 5); a request with ``thinking`` False
+sends ``think: false`` (spec 004 amendment B). Ollama's tool messages have no
 error flag, so a failed tool call reaches the model as its error text only. Tool-call ids are
 assigned here as ``ollama-<turn>-<i>`` so transcripts stay deterministic, even though Ollama now
 sends its own.
@@ -96,8 +97,9 @@ def build_chat_body(req: ModelRequest, *, seed: int, num_ctx: int) -> dict[str, 
 
     Returns:
         The body: system first, tools in function form, no streaming, options with
-        ``num_predict``, ``num_ctx``, ``temperature`` 0 and the seed, and ``format`` when there
-        is a schema. Thinking is never sent.
+        ``num_predict``, ``num_ctx``, ``temperature`` 0 and the seed, ``format`` when there is a
+        schema, and ``think: false`` only when ``req.thinking`` is False. Earlier thinking is
+        never sent back.
     """
     body: dict[str, Any] = {"model": req.model, "messages": _messages(req)}
     if req.tools:
@@ -114,6 +116,8 @@ def build_chat_body(req: ModelRequest, *, seed: int, num_ctx: int) -> dict[str, 
         ]
     if req.output_schema is not None:
         body["format"] = req.output_schema
+    if not req.thinking:
+        body["think"] = False
     body["stream"] = False
     body["options"] = {
         "num_predict": req.max_tokens,

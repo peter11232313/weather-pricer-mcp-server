@@ -83,7 +83,8 @@ def build_message_params(req: ModelRequest) -> dict[str, Any]:
     Returns:
         Keyword arguments for ``messages.create``: adaptive thinking, ``output_config.effort``,
         ``output_config.format`` when a schema is given, tools only when there are some; no
-        sampling parameters and no ``tool_choice``.
+        sampling parameters and no ``tool_choice``. ``req.thinking`` is ignored: adaptive
+        thinking stays on (spec 004 amendment B, owner's choice).
     """
     output_config: dict[str, Any] = {"effort": req.effort}
     if req.output_schema is not None:
