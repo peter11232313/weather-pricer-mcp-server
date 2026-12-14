@@ -240,3 +240,9 @@ def test_plan_schema_in_scope_is_the_last_property() -> None:
 
     assert keys[-1] == "in_scope"
     assert list(json.loads(PLAN_EXAMPLE_JSON)) == keys
+
+
+def test_plan_prompt_keeps_an_unsupported_city_in_scope() -> None:
+    from weather_pricer_mcp.agent.plan import PLAN_PROMPT
+
+    assert "A city or season the pricer may not have is still in scope" in PLAN_PROMPT

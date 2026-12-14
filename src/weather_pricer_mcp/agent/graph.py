@@ -120,7 +120,7 @@ def build_graph(
             tools=[],
             effort=effort,
             output_schema=PLAN_SCHEMA,
-            thinking=False,  # spec 004 amendment B: a small model loops when it thinks here
+            thinking=False,  # amendment B: looped when thinking (DEVELOPMENT-LOG 5.10)
         )
         try:
             response, turn = await model_turn(client, request)

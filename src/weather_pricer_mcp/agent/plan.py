@@ -44,7 +44,8 @@ for January or ["11", "12", "01", "02", "03"] for November to March
 - needs_backtest: true if the question asks for a backtest
 - in_scope: true for any question the pricing tools can answer: pricing a contract, running a \
 backtest, explaining the methods, or listing the cities and their data. false, with every term \
-null, only for another subject or a request to invent numbers.
+null, only for another subject or a request to invent numbers. A city or season the pricer may \
+not have is still in scope (true): write its terms, and the pricer reports the error.
 
 Example. Question: "{PLAN_EXAMPLE_QUESTION}"
 Plan: {PLAN_EXAMPLE_JSON}"""
