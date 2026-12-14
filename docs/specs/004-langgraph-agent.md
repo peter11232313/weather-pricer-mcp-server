@@ -19,7 +19,9 @@ In (new package `weather_pricer_mcp.agent`, optional extra `[agent]`):
      contract terms it asks for: `city`, `contract_type`, `months` (e.g. `["01"]`),
      `strike_hdd_deg_c`, `tick_gbp_per_deg_c`, the training seasons, the target season, and
      `needs_ou` and `needs_backtest` flags. Any term the question does not give is `null`. If the
-     question is out of scope (e.g. another city), the plan says so and gives no terms.
+     question is out of scope (another subject, or a request to invent numbers), the plan says so
+     and gives no terms. A city the pricer does not have stays in scope, so the pricer's error
+     reaches the model (amendment B).
   2. **act:** the tool loop of the plain runner (the model asks, the MCP client calls), with the
      plan in the system prompt.
   3. **guard** (deterministic, no model call), run on every `price_contract` or `run_backtest`
@@ -64,9 +66,10 @@ START → plan → act ⇄ guard → (MCP tool call) → act … → END (final 
 
 Plan (structured output, JSON schema; example for `num-jan-2024-ou`):
 ```json
-{"in_scope": true, "city": "london", "contract_type": "call", "months": ["01"],
+{"city": "london", "contract_type": "call", "months": ["01"],
  "strike_hdd_deg_c": 400, "tick_gbp_per_deg_c": 20, "first_season_year": 1991,
- "last_season_year": 2023, "target_season_year": 2024, "needs_ou": true, "needs_backtest": false}
+ "last_season_year": 2023, "target_season_year": 2024, "needs_ou": true, "needs_backtest": false,
+ "in_scope": true}
 ```
 
 Guard rejection (the tool result the model sees):
@@ -178,21 +181,26 @@ schema. The prompt never named the fields, so a forced but meaningless key got `
    False; the act node and the plain runner do not set it.
 
 **Acceptance criteria**
-- [ ] **Prompt names the fields.** Every `PLAN_SCHEMA` property appears in `PLAN_PROMPT`. The
+- [x] **Prompt names the fields.** Every `PLAN_SCHEMA` property appears in `PLAN_PROMPT`. The
   example plan in the prompt passes `parse_plan`. Its question matches no question in
   `evals/cases.jsonl`, and its city appears in no case.
-- [ ] **`in_scope` last.** It is the last key of `PLAN_SCHEMA["properties"]`. The property set and
+- [x] **`in_scope` last.** It is the last key of `PLAN_SCHEMA["properties"]`. The property set and
   `required` set are unchanged, and the existing plan tests pass.
-- [ ] **Ollama `think`.** A request with `thinking=False` sends `"think": false`. A request with the
+- [x] **Ollama `think`.** A request with `thinking=False` sends `"think": false`. A request with the
   default sends no `think` key; the spec 003 request fixture and every existing Ollama body test
   still match.
-- [ ] **Bedrock ignores it.** `build_message_params` gives identical parameters for
+- [x] **Bedrock ignores it.** `build_message_params` gives identical parameters for
   `thinking=False` and the default (adaptive thinking kept).
-- [ ] **Plan node.** The plan request has `thinking=False`; act requests keep the default (a fake
+- [x] **Plan node.** The plan request has `thinking=False`; act requests keep the default (a fake
   model records the requests).
-- [ ] **Plain runs unchanged.** The golden report files are byte for byte the same, and every spec
+- [x] **Plain runs unchanged.** The golden report files are byte for byte the same, and every spec
   002/003 test passes.
-- [ ] **Probe recorded.** DEVELOPMENT-LOG 5.10 holds the four probes and the reasoning above.
+- [x] **Probe recorded.** DEVELOPMENT-LOG 5.10 holds the four probes and the reasoning above.
+
+Review (code-reviewer, PASS) added one SHOULD, taken: the prompt says a city or season the pricer
+may not have is still in scope, so `gr-paris` reaches the pricer's error (tested; the
+`gr-paris` plan probed correct). The final prompt was re-probed on `tu-cities` and
+`num-jan-2024-ou`: both plans correct, 58-67 s, with the test suite running at the same time.
 
 The smoke comparison criterion above is unchanged and runs after this amendment; the 2026-12-11
 partial run is not used.

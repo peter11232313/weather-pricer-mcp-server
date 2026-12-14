@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-15_
 
 ## Done
 - Repository created and scaffolded (made public on GitHub 2026-12-11): working rules (AGENTS.md, CLAUDE.md, Python
@@ -36,11 +36,20 @@ _Last updated: 2026-12-11_
   - Ollama client sends `output_schema` as `format`; `ToolCall.guard_rejected` (left out of
     plain dumps, so plain transcripts are unchanged);
   - 704 tests; ruff, format and mypy green (2026-12-11); mid-way and final reviews PASS;
-  - 11 of 13 acceptance criteria ticked; the agent smoke comparison is running (2026-12-11).
+  - 11 of 13 acceptance criteria ticked.
+  - The first agent smoke run (2026-12-11) stopped after 2 of 6 cases: the plan call timed out
+    (the 4B model thought for over 15 minutes). Probes found the cause (DEVELOPMENT-LOG 5.10).
+    **Amendment B** (approved 2026-12-13, built, review PASS): the plan prompt names its fields
+    with one example, `in_scope` last and an unsupported city kept in scope, thinking off on the
+    Ollama plan call (Bedrock ignores the flag). 716 tests; plans probed correct on `tu-cities`,
+    `num-jan-2024-ou` and `gr-paris` in about 40-70 s.
+  - An architecture overview page (context and sequence diagrams, every API call, design
+    rationale) was published as a private claude.ai artifact on 2026-12-13.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004: finish the smoke comparison (agent, 6 cases, twice; commit beside the plain runs in
-   `evals/reports/`), tick the last criteria, push and open the PR (justify `langgraph`).
+1. Spec 004: run the smoke comparison afresh after amendment B (agent, 6 cases, twice; the
+   2026-12-11 partial run is not used; commit beside the plain runs in `evals/reports/`), tick
+   the last criteria, push and open the PR (justify `langgraph`).
 2. Spec 004 deferred cleanups: move the Ollama constants and the pricer check out of
    `evals/__main__.py` into a shared module; test-style nits (DEVELOPMENT-LOG 5.9).
 3. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the

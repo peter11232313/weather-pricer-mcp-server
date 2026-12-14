@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+- Agent plan step (spec 004 amendment B): on the local 4B model the plan call thought for over
+  15 minutes and timed out. The plan prompt now names every field with one worked example,
+  `in_scope` comes last and keeps an unsupported city in scope, and the plan call asks Ollama for
+  no thinking (`ModelRequest.thinking=False`, sent as `think: false`; Bedrock ignores it). Plain
+  runs are unchanged.
+
 ### Added
 - LangGraph agent (spec 004): `run --system agent` runs each case through a plan step
   (structured output), the tool loop, and a deterministic guard that stops any `price_contract`
