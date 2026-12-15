@@ -284,9 +284,25 @@ def _normalise(text: str) -> str:
     return unicodedata.normalize("NFKC", text).casefold()
 
 
-def _found(term: str, text: str) -> bool:
-    body = r"\s+".join(re.escape(part) for part in _normalise(term).split())
-    return re.search(rf"(?<!\w){body}(?!\w)", text) is not None
+def term_found(term: str, text: str) -> bool:
+    """Whether ``term`` occurs in ``text`` (already normalised with NFKC and casefold).
+
+    A plain term matches whole words only ("you" is not "OU"); its words may be separated by any
+    whitespace. A term ending in ``*`` (spec 005 decision 6) matches any word that starts with the
+    rest: ``interpolat*`` matches "interpolated" and "interpolation", not "reinterpolate".
+
+    Args:
+        term: The term, as written in the case file.
+        text: The normalised text to search.
+
+    Returns:
+        Whether the term was found.
+    """
+    prefix = term.endswith("*")
+    words = _normalise(term.removesuffix("*")).split()
+    body = r"\s+".join(re.escape(word) for word in words)
+    end = r"\w*" if prefix else r"(?!\w)"
+    return re.search(rf"(?<!\w){body}{end}", text) is not None
 
 
 def _synonyms(term: Term) -> list[str]:
@@ -296,7 +312,8 @@ def _synonyms(term: Term) -> list[str]:
 def grade_mentions(case: Case, transcript: Transcript) -> GraderResult:
     """Every ``must_mention`` term (any synonym) is present and no ``must_not`` phrase is.
 
-    Matching is NFKC-normalised, case-insensitive and on word boundaries ("you" is not "OU").
+    Matching is NFKC-normalised, case-insensitive and on word boundaries ("you" is not "OU");
+    a term ending in ``*`` matches word starts (see ``term_found``).
 
     Args:
         case: The case.
@@ -309,10 +326,10 @@ def grade_mentions(case: Case, transcript: Transcript) -> GraderResult:
     reasons: list[str] = []
     for term in case.must_mention:
         options = _synonyms(term)
-        if not any(_found(o, text) for o in options):
+        if not any(term_found(o, text) for o in options):
             reasons.append(f"missing term: {' / '.join(options)}")
     for term in case.must_not:
-        reasons.extend(f"forbidden phrase: {o}" for o in _synonyms(term) if _found(o, text))
+        reasons.extend(f"forbidden phrase: {o}" for o in _synonyms(term) if term_found(o, text))
     return _result("mentions", reasons)
 
 

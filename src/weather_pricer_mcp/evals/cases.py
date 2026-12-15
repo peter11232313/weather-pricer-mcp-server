@@ -75,6 +75,19 @@ class Case(_Frozen):
     refuse: bool = False
     pricer_fault: Literal["down"] | None = None
 
+    @field_validator("must_mention", "must_not")
+    @classmethod
+    def _star_only_at_the_end(cls, terms: list[Term]) -> list[Term]:
+        """A ``*`` may only end a term, after some text (spec 005 decision 6, prefix terms)."""
+        for term in terms:
+            for option in [term] if isinstance(term, str) else term:
+                stem = option.removesuffix("*")
+                if "*" in stem or not stem.strip():
+                    raise ValueError(
+                        f"{option!r}: a '*' may only end a term, after at least one character"
+                    )
+        return terms
+
 
 def _describe(error: ValidationError) -> str:
     return "; ".join(
