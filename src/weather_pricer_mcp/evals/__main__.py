@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
@@ -20,7 +20,6 @@ from types import ModuleType
 from typing import Any
 
 import anyio
-import httpx
 from mcp.client import Client
 from mcp.types import TextContent
 
@@ -46,6 +45,7 @@ from weather_pricer_mcp.evals.ollama import (
 )
 from weather_pricer_mcp.evals.report import (
     CaseResult,
+    DocsIndexMeta,
     PriceTable,
     RunMeta,
     load_prices,
@@ -54,6 +54,9 @@ from weather_pricer_mcp.evals.report import (
 )
 from weather_pricer_mcp.evals.runner import MAX_TOOL_CALLS, CaseRunner, run_all, run_case
 from weather_pricer_mcp.evals.transcript import Outcome, Transcript
+from weather_pricer_mcp.ollama_url import ollama_url as ollama_url  # re-export (moved, spec 005)
+from weather_pricer_mcp.retrieval.ollama_embed import DEFAULT_EMBED_MODEL, make_embedder
+from weather_pricer_mcp.retrieval.passages import DocsIndexError, DocsSearch
 from weather_pricer_mcp.server import build_server
 from weather_pricer_mcp.tools import read_methods_text
 
@@ -73,7 +76,6 @@ DEFAULT_NUM_CTX = 32768
 DEFAULT_REQUEST_TIMEOUT_S = 1800
 """Spec 003 decision 7: a turn took up to 686 s on the owner's CPU."""
 OLLAMA_PREFLIGHT_TIMEOUT_S = 30.0
-OLLAMA_DEFAULT_PORT = 11434
 OLLAMA_EFFORT = "n/a (ollama)"
 """Ollama has no effort setting; recorded instead of the unused ``--effort``."""
 
@@ -134,6 +136,19 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--ollama-url",
         default=None,
         help=f"ollama: server URL (default: OLLAMA_HOST, else {DEFAULT_OLLAMA_URL})",
+    )
+    run.add_argument(
+        "--docs-index",
+        type=Path,
+        default=None,
+        help="serve search_docs from this docs index (spec 005; [retrieval] extra; the query "
+        "embeddings need a local Ollama, also for Bedrock runs)",
+    )
+    run.add_argument(
+        "--embed-model",
+        default=None,
+        help="the index's Ollama embedding model (default: WEATHER_PRICER_EMBED_MODEL, else "
+        f"{DEFAULT_EMBED_MODEL})",
     )
     cal = sub.add_parser(
         "calibrate", help="judge the owner-scored answers and report agreement (no pricer)"
@@ -287,6 +302,7 @@ async def _run(
     effort: str,
     meta_fields: dict[str, Any],
     case_runner: CaseRunner = run_case,
+    docs: DocsSearch | None = None,
 ) -> int:
     try:
         methods = await check_pricer_and_read_methods(settings)
@@ -305,6 +321,7 @@ async def _run(
         max_tool_calls=args.max_tool_calls,
         on_transcript=_progress_writer(out / RAW_TRANSCRIPTS),
         case_runner=case_runner,
+        docs=docs,
     )
     if args.no_judge:
         print("no judge: deterministic-only pass rule", file=sys.stderr)
@@ -337,31 +354,6 @@ async def _run(
     return 0
 
 
-def ollama_url(flag: str | None, env: Mapping[str, str]) -> str:
-    """The Ollama server URL: the flag, else ``OLLAMA_HOST``, else the default.
-
-    ``OLLAMA_HOST`` is also the server's bind address, so it may lack a scheme or a port, or be
-    ``0.0.0.0``, which is not a usable client address. As in Ollama's own client, a value without
-    a scheme gets ``http://`` and, without a port, 11434. A URL with an explicit scheme keeps
-    its port (or the scheme's default), since it may point at a proxy.
-
-    Args:
-        flag: ``--ollama-url``, or None.
-        env: The environment.
-
-    Returns:
-        A URL such as ``http://localhost:11434``, without a trailing slash.
-    """
-    raw = flag or env.get("OLLAMA_HOST") or DEFAULT_OLLAMA_URL
-    bare = "://" not in raw
-    url = httpx.URL(f"http://{raw}" if bare else raw)
-    if bare and url.port is None:
-        url = url.copy_with(port=OLLAMA_DEFAULT_PORT)
-    if url.host == "0.0.0.0":
-        url = url.copy_with(host="127.0.0.1")
-    return str(url).rstrip("/")
-
-
 def _load_run_inputs(args: argparse.Namespace) -> tuple[Settings, list[Case], PriceTable]:
     """The pricer settings, the selected cases and the price table (no network).
 
@@ -377,6 +369,22 @@ def _load_run_inputs(args: argparse.Namespace) -> tuple[Settings, list[Case], Pr
             raise EvalConfigError(f"unknown case id(s) in --only: {', '.join(unknown)}")
         cases = [c for c in cases if c.id in set(args.only)]
     return settings, cases, load_prices(args.prices)
+
+
+def _open_docs(args: argparse.Namespace) -> tuple[DocsSearch, DocsIndexMeta]:
+    """Opens ``--docs-index`` with the configured embedding model (no Ollama request).
+
+    Raises:
+        ImportError: The ``[retrieval]`` extra is not installed.
+        DocsIndexError: The index is missing or unreadable, or was built with another model.
+    """
+    from weather_pricer_mcp.retrieval.index import open_docs_index
+
+    model = args.embed_model or os.environ.get("WEATHER_PRICER_EMBED_MODEL") or DEFAULT_EMBED_MODEL
+    embedder = make_embedder(ollama_url(args.ollama_url, os.environ), model)
+    docs = open_docs_index(args.docs_index, embedder=embedder, expected_model=model)
+    m = docs.manifest
+    return docs, DocsIndexMeta(m.pricer_commit, m.embedding_model, m.embedding_digest)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -403,8 +411,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"error: --system agent needs the [agent] extra ({e})", file=sys.stderr)
             return 1
         case_runner = run_agent_case
+    docs: DocsSearch | None = None
+    docs_fields: dict[str, Any] = {}
+    if args.command == "run" and args.docs_index is not None:
+        # Checked before any preflight, so a bad index or a missing extra costs no request.
+        try:
+            docs, docs_meta = _open_docs(args)
+        except ImportError as e:
+            print(f"error: --docs-index needs the [retrieval] extra ({e})", file=sys.stderr)
+            return 1
+        except DocsIndexError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        docs_fields = {"docs_index": docs_meta}
     if args.command == "run" and args.provider == "ollama":
-        return _main_ollama(args, case_runner)
+        return _main_ollama(args, case_runner, docs, docs_fields)
     try:
         from weather_pricer_mcp.evals import bedrock
     except ImportError as e:
@@ -430,18 +451,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             client,
             out,
             effort=args.effort,
-            meta_fields={"region": aws.region},
+            meta_fields={"region": aws.region, **docs_fields},
             case_runner=case_runner,
+            docs=docs,
         )
     )
 
 
-def _main_ollama(args: argparse.Namespace, case_runner: CaseRunner = run_case) -> int:
+def _main_ollama(
+    args: argparse.Namespace,
+    case_runner: CaseRunner = run_case,
+    docs: DocsSearch | None = None,
+    docs_fields: dict[str, Any] | None = None,
+) -> int:
     """``run --provider ollama`` (spec 003): the Ollama preflight first, then the shared run.
 
     Args:
         args: The parsed arguments.
         case_runner: Runs one case: the plain loop, or the agent (``--system agent``).
+        docs: The docs index (``--docs-index``), or None.
+        docs_fields: Its ``RunMeta`` field, or empty.
 
     Returns:
         The exit code: 0, or 1 without ``--no-judge`` (decision 9), when the preflight fails, or
@@ -470,6 +499,7 @@ def _main_ollama(args: argparse.Namespace, case_runner: CaseRunner = run_case) -
         "ollama_version": info.version,
         "model_digest": info.digest,
         "options": client.options,
+        **(docs_fields or {}),
     }
     return anyio.run(
         partial(
@@ -483,6 +513,7 @@ def _main_ollama(args: argparse.Namespace, case_runner: CaseRunner = run_case) -
             effort=OLLAMA_EFFORT,
             meta_fields=meta_fields,
             case_runner=case_runner,
+            docs=docs,
         )
     )
 

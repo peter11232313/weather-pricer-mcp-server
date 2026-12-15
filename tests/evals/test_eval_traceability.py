@@ -13,7 +13,7 @@ from eval_support import (
     make_transcript,
     tool_call,
 )
-from weather_pricer_mcp.evals.graders import GraderResult, grade_traceability
+from weather_pricer_mcp.evals.graders import GraderResult, grade_traceability, traceable_values
 from weather_pricer_mcp.evals.transcript import ToolCall
 
 # Spec AC: tool results containing 460.55 and 1.58.
@@ -439,3 +439,53 @@ def test_traceability_negation_up_to_two_words_before_the_cue_counts(answer: str
     call = tool_call("price_contract", MINIMAL_ARGS, structured=SWAP_RESULT)
 
     assert not _grade(answer, [call]).passed
+
+
+# --- spec 005: search_docs results count like describe_methods ---------------------------------
+
+DOCS_PASSAGE_TEXT = (
+    "ERA5 is on a 0.25° grid (~28 km N-S). In the worked example the call pays £470 at a "
+    "strike of 400."
+)
+SIGMA_U_PASSAGE_TEXT = "That range of σ_U moves the price to roughly £450 to £680."
+
+
+def _docs_call(text: str) -> ToolCall:
+    # The MCP text content carries £ as is (not JSON-escaped), as a real search_docs result does.
+    structured = {"passages": [{"source": "README.md", "heading": "Example", "text": text}]}
+    return tool_call(
+        "search_docs",
+        {"query": "grid"},
+        structured=structured,
+        text=json.dumps(structured, ensure_ascii=False),
+    )
+
+
+def test_traceability_search_docs_currency_is_untraceable_and_plain_number_traceable() -> None:
+    result = _grade(
+        "ERA5 cells are 28 km apart; the example call pays £470.",
+        [_price_call(), _docs_call(DOCS_PASSAGE_TEXT)],
+    )
+
+    assert not result.passed
+    assert result.reasons == ["untraceable number: £470"]
+
+
+def test_traceable_values_search_docs_keeps_plain_numbers_and_drops_currency() -> None:
+    transcript = make_transcript(PLAIN_QUESTION, "answer", [_docs_call(DOCS_PASSAGE_TEXT)])
+
+    values = traceable_values(transcript)
+
+    assert any(float(v) == 28 for v in values)
+    assert not any(float(v) == 470 for v in values)
+
+
+def test_traceability_search_docs_currency_does_not_join_the_sigma_u_exemption() -> None:
+    result = _grade(
+        "Burn is £460.55. Within sigma U's uncertainty the price could be £450 to £680.",
+        [_price_call(), _docs_call(SIGMA_U_PASSAGE_TEXT)],
+    )
+
+    assert not result.passed
+    assert "£450" in _reasons(result)
+    assert "£680" in _reasons(result)

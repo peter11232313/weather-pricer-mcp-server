@@ -17,6 +17,7 @@ from weather_pricer_mcp.errors import PricerUnavailable
 from weather_pricer_mcp.evals.cases import Case
 from weather_pricer_mcp.evals.model import ModelClient, ModelRequest, ModelResponse, response_text
 from weather_pricer_mcp.evals.transcript import ModelTurn, Outcome, ToolCall, Transcript
+from weather_pricer_mcp.retrieval.passages import DocsSearch
 from weather_pricer_mcp.schemas import (
     BacktestRequest,
     BacktestResponse,
@@ -276,6 +277,7 @@ async def run_all(
     max_tool_calls: int = MAX_TOOL_CALLS,
     on_transcript: Callable[[Transcript], None] | None = None,
     case_runner: CaseRunner = run_case,
+    docs: DocsSearch | None = None,
 ) -> list[Transcript]:
     """Runs every case ``repeats`` times, sequentially and case-major.
 
@@ -291,6 +293,7 @@ async def run_all(
         max_tool_calls: Tool-call limit per run.
         on_transcript: Called after each run (progress).
         case_runner: Runs one case: `run_case` (the plain loop, default) or the agent's.
+        docs: The docs index (spec 005): every run's server also serves ``search_docs``.
 
     Returns:
         The transcripts, case-major.
@@ -302,7 +305,7 @@ async def run_all(
             transcript = await case_runner(
                 case,
                 client,
-                build_server(pricer),
+                build_server(pricer, docs),
                 model_id=model_id,
                 effort=effort,
                 repeat=repeat,

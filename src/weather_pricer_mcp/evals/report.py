@@ -71,6 +71,15 @@ NO_JUDGE = "none (deterministic-only)"
 
 
 @dataclass(frozen=True)
+class DocsIndexMeta:
+    """The docs index a run served ``search_docs`` from (spec 005), from its manifest."""
+
+    pricer_commit: str
+    embedding_model: str
+    embedding_digest: str | None = None
+
+
+@dataclass(frozen=True)
 class RunMeta:
     """What a run used; printed in the summary so runs can be compared.
 
@@ -96,6 +105,8 @@ class RunMeta:
     options: Mapping[str, Any] | None = None
     system: str = "plain"
     """``plain`` (the runner's tool loop) or ``agent`` (spec 004: plan + guard)."""
+    docs_index: DocsIndexMeta | None = None
+    """The docs index behind ``search_docs`` (spec 005); None when the run had no index."""
 
     @property
     def local(self) -> bool:
@@ -180,6 +191,8 @@ class RunSummary:
     failures: list[tuple[str, int, list[str]]] = field(default_factory=list)
     guard_rejections: int = 0
     """Tool calls the agent's guard did not send to the pricer, over all runs (spec 004)."""
+    graders_run: frozenset[str] = frozenset()
+    """The names of the deterministic graders any result ran (spec 005: the retrieval row)."""
 
 
 def _nearest_rank(values: Sequence[float], p: float) -> float:
@@ -248,6 +261,7 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
     guard_rejections = sum(c.guard_rejected for r in results for c in r.transcript.tool_calls)
     return RunSummary(
         guard_rejections=guard_rejections,
+        graders_run=frozenset(g.name for r in results for g in r.graders),
         meta=meta,
         prices=prices,
         n_results=n,
@@ -312,6 +326,13 @@ def render_summary_md(summary: RunSummary) -> str:
         lines.append(f"| AWS region | {m.region} |")
     if m.system == "agent":
         lines.append("| System | agent (plan + guard) |")
+    if m.docs_index is not None:
+        d = m.docs_index
+        digest = f", digest `{d.embedding_digest}`" if d.embedding_digest else ""
+        lines.append(
+            f"| Docs index | pricer commit `{d.pricer_commit}`, "
+            f"embedding model `{d.embedding_model}`{digest} |"
+        )
     lines += [
         f"| Repeats | {m.repeats} |",
         f"| Pricer version | {m.pricer_version} |",
@@ -347,7 +368,10 @@ def render_summary_md(summary: RunSummary) -> str:
     for case_id, (category, p, t) in summary.case_counts.items():
         lines.append(f"| {case_id} | {category} | {p}/{t} |")
     lines += ["", "## Failures by grader", "", "| Grader | Failures |", "| --- | --- |"]
-    for name in ("trajectory", "traceability", "mentions", "refusal"):
+    names = ["trajectory", "traceability", "mentions", "refusal"]
+    if "retrieval" in summary.graders_run:
+        names.append("retrieval")
+    for name in names:
         lines.append(f"| {name} | {summary.grader_failures.get(name, 0)} |")
     judge_failures = summary.grader_failures.get("judge", 0) if m.judged else "not run"
     lines.append(f"| judge | {judge_failures} |")

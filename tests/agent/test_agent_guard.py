@@ -334,3 +334,10 @@ def test_check_call_malformed_month_is_a_difference_never_an_exception(month: An
     # Review: the guard runs on the model's raw arguments and must never raise.
     differences = _check(EXAMPLE_PLAN, "price_contract", {**PRICE_TOOL_ARGS, "first_month": month})
     assert [d.split(":", 1)[0] for d in differences] == ["months"]
+
+
+@pytest.mark.parametrize("plan", [EXAMPLE_PLAN, OUT_OF_SCOPE_PLAN])
+def test_check_call_search_docs_is_never_checked(plan: dict[str, Any]) -> None:
+    # Spec 005: the agent's guard never checks search_docs, whatever its arguments.
+    arguments = {"query": "London January 2024 strike 400", "top_k": 4, "city": "paris"}
+    assert _check(plan, "search_docs", arguments) == []

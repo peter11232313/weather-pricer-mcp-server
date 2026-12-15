@@ -25,3 +25,6 @@ Thumbs.db
 
 # Personal Claude Code settings
 .claude/settings.local.json
+
+# Docs index (spec 005): built from the pricer repo, data, never committed
+.docs-index/

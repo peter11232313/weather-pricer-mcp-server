@@ -106,6 +106,8 @@ def test_case_every_category_value_loads(category: str, tmp_path: Path) -> None:
 
 
 def test_case_categories_are_the_six_of_the_spec() -> None:
+    # Spec 005 decision 7 (owner-approved edit): spec 002's six plus `docs`, whose cases live in
+    # their own file, evals/docs-cases.jsonl.
     assert {c.value for c in Category} == {
         "tool_use",
         "numeric",
@@ -113,6 +115,7 @@ def test_case_categories_are_the_six_of_the_spec() -> None:
         "caveats",
         "backtest",
         "guardrails",
+        "docs",
     }
 
 
@@ -191,7 +194,11 @@ def test_cases_file_has_at_least_36_cases_and_5_per_category() -> None:
 
     assert len(cases) >= 36
     counts = Counter(c.category for c in cases)
+    # Spec 005 decision 7 (owner-approved edit): `docs` cases are in evals/docs-cases.jsonl only.
+    assert counts[Category.DOCS] == 0
     for category in Category:
+        if category is Category.DOCS:
+            continue
         assert counts[category] >= 5, f"{category.value}: {counts[category]} cases"
 
 
@@ -225,4 +232,64 @@ def test_load_cases_empty_synonym_list_is_rejected(tmp_path: Path) -> None:
     line = _line(id="empty-terms", must_mention=[[]])
 
     with pytest.raises(CaseFileError, match="empty-terms"):
+        load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))
+
+
+# --- spec 005: the docs category, search_docs and expect_sources ------------------------------
+
+SPEC_005_DOCS_CASE: dict[str, Any] = {
+    "id": "doc-settlement-station",
+    "category": "docs",
+    "question": "Why is the London temperature interpolated to Heathrow instead of using the "
+    "nearest ERA5 grid cell?",
+    "expect_tools": [{"name": "search_docs", "args": {"query": "any"}}],
+    "expect_sources": ["docs/decisions/0003-city-value-at-settlement-station.md"],
+    "must_mention": [["interpolat*"], ["sea", "coast", "coastal"]],
+    "rubric": "Explains the settlement station and the coastal grid cell, from the decision.",
+}
+
+
+def test_case_spec_005_docs_example_loads_with_search_docs_and_expect_sources(
+    tmp_path: Path,
+) -> None:
+    path = _write_lines(tmp_path / "docs-cases.jsonl", [json.dumps(SPEC_005_DOCS_CASE)])
+
+    (case,) = load_cases(path)
+
+    assert case.category.value == "docs"
+    assert [c.name for c in case.expect_tools] == ["search_docs"]
+    assert case.expect_sources == ["docs/decisions/0003-city-value-at-settlement-station.md"]
+
+
+def test_case_expect_sources_defaults_to_empty() -> None:
+    case = Case.model_validate(BASE_CASE)
+
+    assert case.expect_sources == []
+
+
+def test_case_search_docs_may_be_forbidden(tmp_path: Path) -> None:
+    line = _line(id="no-docs", forbid_tools=["search_docs"])
+
+    (case,) = load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))
+
+    assert case.forbid_tools == ["search_docs"]
+
+
+@pytest.mark.parametrize("term", ["foo *", "foo\t*"], ids=["space", "tab"])
+def test_case_prefix_term_with_whitespace_before_the_star_is_rejected(
+    term: str, tmp_path: Path
+) -> None:
+    line = _line(id="space-star", must_mention=[term])
+
+    with pytest.raises(CaseFileError, match="space-star"):
+        load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))
+
+
+@pytest.mark.parametrize("source", ["", "docs\\decisions\\0003.md"], ids=["empty", "backslash"])
+def test_case_expect_sources_must_be_non_empty_forward_slash_paths(
+    source: str, tmp_path: Path
+) -> None:
+    line = _line(id="bad-source", expect_sources=[source])
+
+    with pytest.raises(CaseFileError, match="expect_sources"):
         load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))

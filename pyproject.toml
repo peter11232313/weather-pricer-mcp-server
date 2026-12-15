@@ -32,6 +32,16 @@ agent = [
     # tracing stays off unless LANGSMITH_* environment variables are set.
     "langgraph>=1.0,<2",
 ]
+retrieval = [
+    # Spec 005 (decision 3): the search_docs tool's index over the pricer's documents. LlamaIndex
+    # splits the Markdown by heading, stores and searches the embedded passages; embeddings come
+    # from a local Ollama model. Optional, so the server without an index and the plain and agent
+    # runs never need it. Chosen over a ~150-line hand-rolled retriever because the roadmap names
+    # LlamaIndex; the cost is about 44 packages (nltk, SQLAlchemy, tiktoken, networkx, aiohttp,
+    # pillow among them). Bounded to a minor series: 0.x releases change parser behaviour.
+    "llama-index-core>=0.14.26,<0.15",
+    "llama-index-embeddings-ollama>=0.11,<0.12",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -52,7 +62,7 @@ select = ["E", "F", "W", "I", "UP", "B", "D"]
 [tool.ruff.lint.isort]
 # tests/evals/eval_support.py is outside `src`, and ruff's first-party detection for it differed
 # between the local run and CI (DEVELOPMENT-LOG 3.14); naming it removes the detection.
-known-first-party = ["weather_pricer_mcp", "eval_support", "ollama_support", "agent", "test_eval_ollama_cli"]
+known-first-party = ["weather_pricer_mcp", "eval_support", "ollama_support", "agent", "retrieval", "test_eval_ollama_cli"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -65,10 +75,18 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
+[[tool.mypy.overrides]]
+# llama-index-embeddings-ollama ships no py.typed (llama-index-core does); only
+# retrieval/ollama_embed.py imports it, and annotates what it returns as BaseEmbedding.
+module = ["llama_index.embeddings.ollama", "llama_index.embeddings.ollama.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
     "integration: needs a running pricer (skipped otherwise)",
     "ollama: needs a running Ollama, a pulled model and the pricer; manual, never in CI (spec 003)",
 ]
-addopts = "-m 'not integration and not ollama'"
+# -p no:asyncio: [retrieval] pulls in pytest-asyncio (a runtime dependency of
+# llama-index-embeddings-ollama); the async tests run on anyio, so keep that plugin out.
+addopts = "-p no:asyncio -m 'not integration and not ollama'"

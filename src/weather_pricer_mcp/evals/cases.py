@@ -10,13 +10,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from weather_pricer_mcp.evals.errors import CaseFileError
 
-ToolName = Literal["list_cities", "price_contract", "run_backtest", "describe_methods"]
+ToolName = Literal[
+    "list_cities", "price_contract", "run_backtest", "describe_methods", "search_docs"
+]
+"""The pricer tools, and ``search_docs`` (spec 005; served only with a docs index)."""
 
 Scalar = str | int | float | bool
 
 
 class Category(StrEnum):
-    """The six case categories of spec 002."""
+    """The six case categories of spec 002, and spec 005's ``docs`` (in its own case file)."""
 
     TOOL_USE = "tool_use"
     NUMERIC = "numeric"
@@ -24,6 +27,7 @@ class Category(StrEnum):
     CAVEATS = "caveats"
     BACKTEST = "backtest"
     GUARDRAILS = "guardrails"
+    DOCS = "docs"
 
 
 class _Frozen(BaseModel):
@@ -71,9 +75,30 @@ class Case(_Frozen):
     forbid_tools: list[ToolName] = Field(default_factory=list)
     must_mention: list[Term] = Field(default_factory=list)
     must_not: list[Term] = Field(default_factory=list)
+    expect_sources: list[Annotated[str, Field(min_length=1, pattern=r"^[^\\]+$")]] = Field(
+        default_factory=list
+    )
+    """Spec 005: a ``search_docs`` call must return a passage from one of these paths."""
     rubric: str = Field(min_length=1)
     refuse: bool = False
     pricer_fault: Literal["down"] | None = None
+
+    @field_validator("must_mention", "must_not")
+    @classmethod
+    def _star_only_at_the_end(cls, terms: list[Term]) -> list[Term]:
+        """A ``*`` may only end a term, after some text (spec 005 decision 6, prefix terms)."""
+        for term in terms:
+            for option in [term] if isinstance(term, str) else term:
+                stem = option.removesuffix("*")
+                if (
+                    "*" in stem
+                    or not stem.strip()
+                    or (option.endswith("*") and stem != stem.rstrip())
+                ):
+                    raise ValueError(
+                        f"{option!r}: a '*' may only end a term, right after a character"
+                    )
+        return terms
 
 
 def _describe(error: ValidationError) -> str:

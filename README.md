@@ -30,6 +30,7 @@ ERA5 daily temperatures at the settlement station
 | `price_contract` | `POST /price` | Expected payoff in GBP from burn and normal; detrended burn and normal with a `target_season_year`; the OU daily simulation with an `ou_seed`. Diagnostics included. |
 | `run_backtest` | `POST /backtest` | Walk-forward scores per method: bias, RMSE, 90% coverage, CRPS, paired CRPS difference against DETRENDED_NORMAL. Per-target detail only with `include_targets`. |
 | `describe_methods` | (none) | How the five methods work and how to read the diagnostics and backtest measures. |
+| `search_docs` | (none; only with `--docs-index`) | Passages from the pricer's design documents, verbatim, with source and heading, best match first (spec 005). |
 
 Design rules: every number is the pricer's own value, passed through unchanged (a test checks
 each one bit for bit); the schemas mirror the pricer's JSON and reject unknown fields, so API drift
@@ -178,6 +179,54 @@ failures were the wrong month window, which did not recur with the plan and guar
 was a grader limit that the agent's wording happened to avoid. The two agent runs were identical word for
 word, so this is in effect 6 cases once: a direction, not a measured improvement.
 
+## Retrieval (spec 005)
+"Why" and "how" questions about the pricer's design ("why is London's value taken at Heathrow
+and not the nearest grid cell?") have answers in its documents, about 34,000 words, more than fits
+in the local model's context. A fifth tool, `search_docs`, finds the passages with
+[LlamaIndex](https://www.llamaindex.ai/) and a local embedding model:
+- **Corpus:** the pricer's `README.md`, `docs/architecture.md`, `docs/decisions/*.md` and
+  `docs/specs/*.md` (not the template), plus this package's `methods.md`. Not its development
+  log or code.
+- **Passages:** one Markdown section each, returned verbatim with its source path and heading,
+  best first, no scores. The tool adds, summarises and rewrites nothing and never calls the pricer.
+- **Only with an index:** without `--docs-index` the server has exactly the four tools above,
+  so existing runs and reports are unchanged.
+```bash
+pip install -e ".[retrieval]"                # llama-index-core + the Ollama embedder (44 packages)
+ollama pull nomic-embed-text                 # about 270 MB
+python -m weather_pricer_mcp.retrieval build --pricer-repo ../weather-derivatives-pricer \
+    --out .docs-index                        # about 4 minutes on a laptop CPU; git-ignored
+python -m weather_pricer_mcp.retrieval check --index .docs-index   # retriever alone, seconds
+weather-pricer-mcp --docs-index .docs-index  # or WEATHER_PRICER_DOCS_INDEX
+python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no-judge \
+    --cases evals/docs-cases.jsonl --docs-index .docs-index
+```
+- **Manifest:** `build` writes `manifest.json` beside the index: the pricer commit, each file's
+  sha256 (with LF line endings, so Windows and Linux agree), the embedding model and its digest,
+  and the chunking settings. Reports name the index's pricer commit and model.
+- **Start-up checks:** a missing or unreadable index, or one built with another embedding model
+  (`WEATHER_PRICER_EMBED_MODEL` or `--embed-model`, default `nomic-embed-text`), stops the server
+  or the run before it starts. Ollama is not contacted at start-up; if it is down, `search_docs`
+  returns a tool error. A Bedrock run with `--docs-index` still needs local Ollama for the query
+  embeddings.
+- **Grading:** 8 `docs` cases (`evals/docs-cases.jsonl`, their own file, so the 42-case set is
+  untouched) whose answers are only in the pricer's documents. A new retrieval grader passes when
+  a `search_docs` call returned a passage from an expected source. Numbers in `search_docs`
+  results count for traceability like `describe_methods` (non-currency only), so a £ figure from
+  a document example is still untraceable. Mention terms may end in `*` to match word starts
+  (`interpolat*`). Grader version 2.
+- **`retrieval check`** runs each docs question through the retriever alone and reports whether
+  an expected source is in the top k: on the real index 7 of 8 in the top 4
+  (`evals/reports/2026-12-16-docs-smoke/`).
+
+**Smoke comparison** (`evals/reports/2026-12-16-docs-smoke/`): the 8 `docs` cases on the local
+model, plain system, once without and once with `search_docs`: 0/8 and 6/8 passed. Without the
+tool the trajectory and retrieval graders fail by design, so the comparison is the mentions
+grader: 8 failures without, 1 with. With the tool every call returned an expected source; the
+two failures were an answer that took the wrong one of the passages it was given (no "422") and
+an invented "07" the traceability grader caught. One plain run each way: a direction, not a
+measured improvement.
+
 ## Roadmap
 Free first: everything is built and tested at no cost, and the paid runs happen together at the
 end.
@@ -198,7 +247,7 @@ end.
 ## Development
 ```bash
 python -m venv .venv && . .venv/Scripts/activate   # Windows Git Bash; or .venv/bin/activate
-pip install -e ".[dev,evals]"
+pip install -e ".[dev,evals,agent,retrieval]"
 ruff check . && ruff format --check . && mypy && pytest -q
 ```
 CI runs the same checks with `uv` on every push and pull request.

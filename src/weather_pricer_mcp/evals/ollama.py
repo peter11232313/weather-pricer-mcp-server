@@ -18,8 +18,8 @@ import httpx
 
 from weather_pricer_mcp.evals.errors import EvalConfigError, EvalModelError
 from weather_pricer_mcp.evals.model import ModelRequest, ModelResponse
+from weather_pricer_mcp.ollama_url import DEFAULT_OLLAMA_URL as DEFAULT_OLLAMA_URL  # re-export
 
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
 OLLAMA_TEMPERATURE = 0
 """Spec 003 decision 3: greedy sampling plus a fixed seed, for repeatable local runs."""
 

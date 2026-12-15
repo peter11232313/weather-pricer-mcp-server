@@ -9,7 +9,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from weather_pricer_mcp.client import PricerApi
 from weather_pricer_mcp.errors import PricerMcpError
-from weather_pricer_mcp.tools import PricerTools
+from weather_pricer_mcp.retrieval.passages import DocsSearch
+from weather_pricer_mcp.tools import DocsTools, PricerTools
 
 INSTRUCTIONS = (
     "Tools for a weather-derivatives pricer (HDD contracts on ERA5 temperatures). Start with "
@@ -17,6 +18,13 @@ INSTRUCTIONS = (
     "the pricer: quote it as returned and never estimate a price yourself. Use describe_methods "
     "to explain the methods and the backtest measures."
 )
+
+DOCS_INSTRUCTIONS = (
+    " Use search_docs for why and how questions about the pricer's design: it returns passages "
+    "from the pricer's documents, verbatim, with their source."
+)
+"""Appended to the instructions only when the server has a docs index (spec 005), so a server
+without one sends exactly the instructions it always did."""
 
 
 class _StrictMCPServer(MCPServer):
@@ -54,17 +62,22 @@ def _as_tool_errors[**P, R](fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaita
     return wrapper
 
 
-def build_server(api: PricerApi) -> MCPServer:
-    """Builds the server with the four tools bound to ``api``.
+def build_server(api: PricerApi, docs: DocsSearch | None = None) -> MCPServer:
+    """Builds the server with the four tools bound to ``api``, and ``search_docs`` with ``docs``.
 
     Args:
         api: The pricer (real or fake).
+        docs: The docs index (spec 005); None serves exactly the four pricer tools.
 
     Returns:
         The server, ready to run over stdio or streamable HTTP.
     """
     tools = PricerTools(api)
-    server = _StrictMCPServer(name="weather-pricer", instructions=INSTRUCTIONS)
+    instructions = INSTRUCTIONS if docs is None else INSTRUCTIONS + DOCS_INSTRUCTIONS
+    server = _StrictMCPServer(name="weather-pricer", instructions=instructions)
     for fn in (tools.list_cities, tools.price_contract, tools.run_backtest, tools.describe_methods):
         server.add_tool(_as_tool_errors(fn), name=fn.__name__)
+    if docs is not None:
+        search_docs = DocsTools(docs).search_docs
+        server.add_tool(_as_tool_errors(search_docs), name=search_docs.__name__)
     return server
