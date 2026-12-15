@@ -47,11 +47,11 @@ _Last updated: 2026-12-15_
     rationale) was published as a private claude.ai artifact on 2026-12-13.
   - **Smoke comparison done** (`evals/reports/2026-12-15-agent-smoke/`): agent 6/6 in both
     runs, plain 2/6; the two agent runs were identical word for word, so in effect one sample
-    (DEVELOPMENT-LOG 5.11). 12 of 13 acceptance criteria and amendment B's 7 ticked; the merge
-    gate ticks with the PR (it needs the `langgraph` justification there).
+    (DEVELOPMENT-LOG 5.11). All 13 acceptance criteria and amendment B's 7 ticked; the merge
+    gate with the PR, whose description justifies `langgraph`.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004: push the branch and open the PR (justify `langgraph`); owner's OK first.
+1. Spec 004: PR opened 2026-12-15 (owner's OK); merge once CI is green and the owner approves.
 2. Spec 004 deferred cleanups: move the Ollama constants and the pricer check out of
    `evals/__main__.py` into a shared module; test-style nits (DEVELOPMENT-LOG 5.9); the guard's
    month message should say the month must be `YYYY-MM` when the call sends `"01"` (5.11); if

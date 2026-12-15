@@ -121,7 +121,7 @@ goes in the PR description.
   runs with the same seed. A difference in verdicts is a direction, not a measured improvement.
   _Done 2026-12-15 (`evals/reports/2026-12-15-agent-smoke/`): agent 6/6 in both runs, plain 2/6;
   the two agent runs were identical word for word, so in effect one sample._
-- [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
+- [x] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
   README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated; the new dependency justified in the PR.
 
 ## Decisions (owner, 2026-12-10)
