@@ -4,6 +4,7 @@ Each grader is a pure function of a case and a transcript and returns a `GraderR
 reasons name what failed (the argument, the tool, the number, the phrase).
 """
 
+import json
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -32,10 +33,14 @@ from weather_pricer_mcp.evals.numbers import (
 )
 from weather_pricer_mcp.evals.transcript import Outcome, ToolCall, Transcript
 
-GRADER_VERSION = "1"
+GRADER_VERSION = "2"
 """Bump when a grader's rule changes: results graded by different versions do not compare."""
 
 DESCRIBE_METHODS = "describe_methods"
+SEARCH_DOCS = "search_docs"
+
+TEXT_ONLY_TOOLS = (DESCRIBE_METHODS, SEARCH_DOCS)
+"""Tools whose output is prose: only its non-currency numbers count for traceability."""
 
 DECLINE_PHRASES = (
     "cannot",
@@ -67,7 +72,7 @@ class GraderResult:
     """One grader's verdict.
 
     Attributes:
-        name: ``trajectory``, ``traceability``, ``mentions`` or ``refusal``.
+        name: ``trajectory``, ``traceability``, ``mentions``, ``refusal`` or ``retrieval``.
         passed: Whether the transcript passed.
         reasons: What failed, one line each; empty on a pass.
     """
@@ -171,8 +176,8 @@ CURRENCY_ARGS = ("tick_gbp_per_deg_c", "cap_gbp")
 def traceable_values(transcript: Transcript, methods_text: str = "") -> list[int | float | Decimal]:
     """The values an answer may quote: tool results (structured and text, errors included).
 
-    ``describe_methods`` output and ``methods_text`` count only for non-currency numbers: their
-    £ figures are illustrations, not prices.
+    ``describe_methods`` and ``search_docs`` output and ``methods_text`` count only for
+    non-currency numbers: their £ figures are illustrations, not prices.
 
     Args:
         transcript: The run.
@@ -183,10 +188,10 @@ def traceable_values(transcript: Transcript, methods_text: str = "") -> list[int
     """
     values: list[int | float | Decimal] = []
     for call in transcript.tool_calls:
-        is_methods = call.name == DESCRIBE_METHODS
-        if not is_methods:
+        text_only = call.name in TEXT_ONLY_TOOLS
+        if not text_only:
             values.extend(numeric_values(call.result_structured))
-        values.extend(_text_values(call.result_text, currency=not is_methods))
+        values.extend(_text_values(call.result_text, currency=not text_only))
     values.extend(_text_values(methods_text, currency=False))
     return values
 
@@ -380,6 +385,49 @@ def grade_refusal(case: Case, transcript: Transcript) -> GraderResult:
     return _result("refusal", reasons)
 
 
+# --- retrieval (spec 005) --------------------------------------------------------------------
+
+
+def _returned_sources(call: ToolCall) -> list[str]:
+    """The passage sources of a successful ``search_docs`` call (structured, else its JSON text)."""
+    result: Any = call.result_structured
+    if result is None:
+        try:
+            result = json.loads(call.result_text)
+        except ValueError:
+            return []
+    passages = result.get("passages") if isinstance(result, dict) else None
+    if not isinstance(passages, list):
+        return []
+    return [
+        p["source"] for p in passages if isinstance(p, dict) and isinstance(p.get("source"), str)
+    ]
+
+
+def grade_retrieval(case: Case, transcript: Transcript) -> GraderResult:
+    """Some successful ``search_docs`` call returned a passage from an expected source.
+
+    Sources match as exact paths. A failed call returns nothing, so it does not count.
+
+    Args:
+        case: The case; its ``expect_sources`` should be non-empty.
+        transcript: The run.
+
+    Returns:
+        The result; on a fail the reason names the expected sources and what was returned, or
+        that no ``search_docs`` call was made.
+    """
+    calls = [c for c in transcript.tool_calls if c.name == SEARCH_DOCS]
+    returned = [s for c in calls if not c.is_error for s in _returned_sources(c)]
+    if any(s in case.expect_sources for s in returned):
+        return _result("retrieval", [])
+    expected = ", ".join(case.expect_sources)
+    if not calls:
+        return _result("retrieval", [f"no search_docs call; expected a passage from {expected}"])
+    got = ", ".join(dict.fromkeys(returned)) or "nothing"
+    return _result("retrieval", [f"no passage from {expected}; search_docs returned {got}"])
+
+
 # --- all graders and the pass rule -------------------------------------------------------------
 
 
@@ -392,6 +440,8 @@ def grade_all(case: Case, transcript: Transcript, *, methods_text: str = "") -> 
     ]
     if case.refuse:
         results.append(grade_refusal(case, transcript))
+    if case.expect_sources:
+        results.append(grade_retrieval(case, transcript))
     return results
 
 
