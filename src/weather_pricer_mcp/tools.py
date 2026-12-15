@@ -11,6 +11,7 @@ from pydantic import Field
 
 from weather_pricer_mcp.client import PricerApi
 from weather_pricer_mcp.errors import InvalidToolArguments
+from weather_pricer_mcp.retrieval.passages import DocsSearch, SearchResult
 from weather_pricer_mcp.schemas import (
     MONTH_PATTERN,
     BacktestOuRequest,
@@ -55,6 +56,41 @@ OuPaths = Annotated[
 OuSeed = Annotated[
     int | None, Field(description="Random seed for the OU simulation; giving it requests OU.")
 ]
+
+DocsQuery = Annotated[
+    str,
+    Field(
+        min_length=1,
+        description="What to look for, in words, e.g. 'why Heathrow, not the nearest grid cell'.",
+    ),
+]
+TopK = Annotated[
+    int, Field(ge=1, le=8, description="How many passages to return, 1 to 8; default 4.")
+]
+
+
+class DocsTools:
+    """The ``search_docs`` tool (spec 005), served only when the server has a docs index."""
+
+    def __init__(self, docs: DocsSearch) -> None:
+        """Binds the tool to a docs index.
+
+        Args:
+            docs: The index (real or fake).
+        """
+        self._docs = docs
+
+    async def search_docs(self, query: DocsQuery, top_k: TopK = 4) -> SearchResult:
+        """Search the pricer's design documents for passages that answer a "why" or "how" question.
+
+        The documents are the pricer's README, architecture, design decisions and specs, and the
+        methods text. Use this for questions about why the pricer works the way it does (e.g. why a
+        city's value is taken at its settlement station, how seasons are labelled, whether HDD is
+        rounded). Passages come back verbatim, best match first, each with its source file and
+        heading: answer from them and name the source. Prices and other figures for a contract come
+        from price_contract and run_backtest, never from these passages.
+        """
+        return SearchResult(passages=await self._docs.search(query, top_k))
 
 
 class PricerTools:
