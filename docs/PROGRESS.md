@@ -49,7 +49,7 @@ _Last updated: 2026-12-16_
     runs, plain 2/6; the two agent runs were identical word for word, so in effect one sample
     (DEVELOPMENT-LOG 5.11). All 13 acceptance criteria and amendment B's 7 ticked; the merge
     gate with the PR, whose description justifies `langgraph`.
-- **Spec 005 — retrieval** (PR #10, open, 2026-12-16):
+- **Spec 005 — retrieval** (merged, PR #10, 2026-12-16):
   - `search_docs`, a fifth tool served only with `--docs-index` / `WEATHER_PRICER_DOCS_INDEX`:
     passages of the pricer's README, architecture, decisions and specs (and `methods.md`)
     verbatim with source and heading; LlamaIndex 0.14 with `nomic-embed-text` on local Ollama,
@@ -77,7 +77,7 @@ _Last updated: 2026-12-16_
    date range) fail traceability; decide whether to exempt simple date spans.
 3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
    Also: `OLLAMA_HOST=":11434"` is not read as localhost (Ollama's client accepts it).
-4. Spec 005 follow-ups: merge PR #10; `repo_commit` does not flag a dirty pricer checkout;
+4. Spec 005 follow-ups: `repo_commit` does not flag a dirty pricer checkout;
    `open_docs_index` checks the model name, not its digest; `doc-season-label` is a retriever
    miss with the raw question (not tuned: the cases are the test set); the retrieval CLI imports
    `evals.cases` for `check`; run the judge on the `docs` cases in the paid phase (the smoke run
