@@ -219,6 +219,14 @@ python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no
   an expected source is in the top k: on the real index 7 of 8 in the top 4
   (`evals/reports/2026-12-16-docs-smoke/`).
 
+**Smoke comparison** (`evals/reports/2026-12-16-docs-smoke/`): the 8 `docs` cases on the local
+model, plain system, once without and once with `search_docs`: 0/8 and 6/8 passed. Without the
+tool the trajectory and retrieval graders fail by design, so the comparison is the mentions
+grader: 8 failures without, 1 with. With the tool every call returned an expected source; the
+two failures were an answer that took the wrong one of the passages it was given (no "422") and
+an invented "07" the traceability grader caught. One plain run each way: a direction, not a
+measured improvement.
+
 ## Roadmap
 Free first: everything is built and tested at no cost, and the paid runs happen together at the
 end.

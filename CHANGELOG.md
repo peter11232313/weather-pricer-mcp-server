@@ -13,6 +13,10 @@
 - Graders (version 2): a retrieval grader (only for cases with `expect_sources`); `search_docs`
   numbers count for traceability like `describe_methods` (non-currency only); mention terms
   ending in `*` match word starts. Existing cases grade as before.
+- Docs smoke comparison (`evals/reports/2026-12-16-docs-smoke/`): on the 8 `docs` cases with
+  the local 4B model, plain system, 0/8 passed without `search_docs` and 6/8 with it (mentions
+  failures 8 and 1); the retriever alone has an expected source in the top 4 for 7/8. One run
+  each: a direction, not a measured improvement.
 
 ### Changed
 - `ollama_url` moved to `weather_pricer_mcp.ollama_url` (still importable from the evals CLI).
