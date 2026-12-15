@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+- Retrieval (spec 005): a fifth tool, `search_docs`, served only with `--docs-index` (or
+  `WEATHER_PRICER_DOCS_INDEX`), returns passages of the pricer's README, architecture, decisions
+  and specs (and `methods.md`) verbatim, with source and heading. `python -m
+  weather_pricer_mcp.retrieval build|check` builds the LlamaIndex index with a local Ollama
+  embedding model (`nomic-embed-text`) and a manifest, and checks the retriever alone. `evals run
+  --docs-index` serves it in plain and agent runs; reports name the index. 8 `docs` cases in
+  `evals/docs-cases.jsonl`. New optional extra `[retrieval]`.
+- Graders (version 2): a retrieval grader (only for cases with `expect_sources`); `search_docs`
+  numbers count for traceability like `describe_methods` (non-currency only); mention terms
+  ending in `*` match word starts. Existing cases grade as before.
+
+### Changed
+- `ollama_url` moved to `weather_pricer_mcp.ollama_url` (still importable from the evals CLI).
+
 ### Fixed
 - Agent plan step (spec 004 amendment B): on the local 4B model the plan call thought for over
   15 minutes and timed out. The plan prompt now names every field with one worked example,
