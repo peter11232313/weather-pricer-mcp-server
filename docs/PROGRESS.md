@@ -36,7 +36,7 @@ _Last updated: 2026-12-15_
   - Ollama client sends `output_schema` as `format`; `ToolCall.guard_rejected` (left out of
     plain dumps, so plain transcripts are unchanged);
   - 704 tests; ruff, format and mypy green (2026-12-11); mid-way and final reviews PASS;
-  - 11 of 13 acceptance criteria ticked.
+  - 11 of 13 acceptance criteria ticked on 2026-12-11; the smoke comparison on 2026-12-15 (below).
   - The first agent smoke run (2026-12-11) stopped after 2 of 6 cases: the plan call timed out
     (the 4B model thought for over 15 minutes). Probes found the cause (DEVELOPMENT-LOG 5.10).
     **Amendment B** (approved 2026-12-13, built, review PASS): the plan prompt names its fields
@@ -45,13 +45,18 @@ _Last updated: 2026-12-15_
     `num-jan-2024-ou` and `gr-paris` in about 40-70 s.
   - An architecture overview page (context and sequence diagrams, every API call, design
     rationale) was published as a private claude.ai artifact on 2026-12-13.
+  - **Smoke comparison done** (`evals/reports/2026-12-15-agent-smoke/`): agent 6/6 in both
+    runs, plain 2/6; the two agent runs were identical word for word, so in effect one sample
+    (DEVELOPMENT-LOG 5.11). 12 of 13 acceptance criteria and amendment B's 7 ticked; the merge
+    gate ticks with the PR (it needs the `langgraph` justification there).
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004: run the smoke comparison afresh after amendment B (agent, 6 cases, twice; the
-   2026-12-11 partial run is not used; commit beside the plain runs in `evals/reports/`), tick
-   the last criteria, push and open the PR (justify `langgraph`).
+1. Spec 004: push the branch and open the PR (justify `langgraph`); owner's OK first.
 2. Spec 004 deferred cleanups: move the Ollama constants and the pricer check out of
-   `evals/__main__.py` into a shared module; test-style nits (DEVELOPMENT-LOG 5.9).
+   `evals/__main__.py` into a shared module; test-style nits (DEVELOPMENT-LOG 5.9); the guard's
+   month message should say the month must be `YYYY-MM` when the call sends `"01"` (5.11); if
+   the agent is ever served, move the tool loop out of `evals/` (production code should not
+   depend on the test harness).
 3. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
    date range) fail traceability; decide whether to exempt simple date spans.
 4. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).

@@ -10,6 +10,9 @@
   runs are unchanged.
 
 ### Added
+- Agent smoke comparison (`evals/reports/2026-12-15-agent-smoke/`): on 6 cases with the local
+  4B model the agent passed 6/6 in both runs, the plain loop 2/6 (a direction, not a measured
+  improvement; the two agent runs were identical).
 - LangGraph agent (spec 004): `run --system agent` runs each case through a plan step
   (structured output), the tool loop, and a deterministic guard that stops any `price_contract`
   or `run_backtest` call whose arguments differ from the plan before it reaches the pricer, and

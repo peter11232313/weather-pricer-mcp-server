@@ -172,6 +172,12 @@ The second command asks one question on the local model and prints the plan, eac
 (`ok`, `error` or `GUARD REJECTED`) and the answer. Agent reports add a System row and the number
 of guard rejections; a rejected call still counts towards the 8-call limit.
 
+**Smoke comparison** (`evals/reports/2026-12-15-agent-smoke/`): on the same 6 cases and local
+model, the plain loop passed 2/6 in both runs and the agent 6/6 in both. Three of the four plain
+failures were the wrong month window, which did not recur with the plan and guard; the fourth
+was a grader limit that the agent's wording happened to avoid. The two agent runs were identical word for
+word, so this is in effect 6 cases once: a direction, not a measured improvement.
+
 ## Roadmap
 Free first: everything is built and tested at no cost, and the paid runs happen together at the
 end.

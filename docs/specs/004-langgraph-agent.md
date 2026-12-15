@@ -114,11 +114,13 @@ goes in the PR description.
   `[agent]` extra.
 - [x] **Manual command.** `python -m weather_pricer_mcp.agent "<question>"` prints the plan, the
   calls and the answer, and exits 1 with a clear message if Ollama or the pricer is down.
-- [ ] **Smoke comparison (manual, `-m ollama`).** The agent runs on the same 6 cases as spec 003,
+- [x] **Smoke comparison (manual, `-m ollama`).** The agent runs on the same 6 cases as spec 003,
   with the same model, Ollama version, digest and options, twice. The result is committed beside
   the plain runs, with per-case verdicts for both systems, the guard rejections, and the wall
   clock. It is reported as what it is: 6 cases and 2 runs, on a model whose answers vary between
   runs with the same seed. A difference in verdicts is a direction, not a measured improvement.
+  _Done 2026-12-15 (`evals/reports/2026-12-15-agent-smoke/`): agent 6/6 in both runs, plain 2/6;
+  the two agent runs were identical word for word, so in effect one sample._
 - [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
   README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated; the new dependency justified in the PR.
 
