@@ -129,7 +129,7 @@ def test_build_chat_body_second_turn_equals_the_committed_fixture() -> None:
 def test_build_chat_body_has_no_effort_format_or_thinking() -> None:
     from weather_pricer_mcp.evals.ollama import build_chat_body
 
-    req = _second_turn_request(output_schema={"type": "object"})
+    req = _second_turn_request()
 
     body = build_chat_body(req, seed=42, num_ctx=32768)
 
@@ -138,6 +138,54 @@ def test_build_chat_body_has_no_effort_format_or_thinking() -> None:
     assert "effort" not in body["options"]
     assert THINKING not in json.dumps(body)
     assert all("thinking" not in m for m in body["messages"])
+
+
+def test_build_chat_body_with_output_schema_sends_it_as_format() -> None:
+    # Spec 004 decision 3: the plan's JSON schema reaches Ollama as `format`.
+    from weather_pricer_mcp.evals.ollama import build_chat_body
+
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {"city": {"type": ["string", "null"]}},
+        "required": ["city"],
+        "additionalProperties": False,
+    }
+    without = build_chat_body(_second_turn_request(), seed=42, num_ctx=32768)
+
+    body = build_chat_body(_second_turn_request(output_schema=schema), seed=42, num_ctx=32768)
+
+    assert body["format"] == schema
+    assert {k: v for k, v in body.items() if k != "format"} == without
+    assert "effort" not in body
+    assert "effort" not in body["options"]
+
+
+def test_build_chat_body_thinking_false_sends_think_false() -> None:
+    # Spec 004 Amendment B: the plan call turns the model's thinking off.
+    from weather_pricer_mcp.evals.ollama import build_chat_body
+
+    default = build_chat_body(_second_turn_request(), seed=42, num_ctx=32768)
+
+    body = build_chat_body(_second_turn_request(thinking=False), seed=42, num_ctx=32768)
+
+    assert body["think"] is False
+    assert {k: v for k, v in body.items() if k != "think"} == default
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [None, {"type": "object", "properties": {}, "additionalProperties": False}],
+    ids=["no-schema", "schema"],
+)
+def test_build_chat_body_default_sends_no_think_key(schema: dict[str, Any] | None) -> None:
+    from weather_pricer_mcp.evals.ollama import build_chat_body
+
+    req = _second_turn_request(output_schema=schema)
+
+    body = build_chat_body(req, seed=42, num_ctx=32768)
+
+    assert req.thinking is True  # the default
+    assert "think" not in body
 
 
 @pytest.mark.parametrize(("seed", "num_ctx", "max_tokens"), [(42, 32768, 16000), (7, 8192, 512)])

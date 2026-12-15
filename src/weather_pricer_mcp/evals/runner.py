@@ -7,7 +7,7 @@ unchanged (thinking blocks included); all tool results for one turn go in one us
 
 import time
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Protocol
 
 from mcp.client import Client
 from mcp.types import TextContent, Tool
@@ -15,7 +15,7 @@ from mcp.types import TextContent, Tool
 from weather_pricer_mcp.client import PricerApi
 from weather_pricer_mcp.errors import PricerUnavailable
 from weather_pricer_mcp.evals.cases import Case
-from weather_pricer_mcp.evals.model import ModelClient, ModelRequest, response_text
+from weather_pricer_mcp.evals.model import ModelClient, ModelRequest, ModelResponse, response_text
 from weather_pricer_mcp.evals.transcript import ModelTurn, Outcome, ToolCall, Transcript
 from weather_pricer_mcp.schemas import (
     BacktestRequest,
@@ -72,8 +72,17 @@ def mcp_tools_to_anthropic(tools: Sequence[Tool]) -> list[dict[str, Any]]:
     ]
 
 
-async def _call_tool(mcp: Client, block: dict[str, Any]) -> tuple[ToolCall, dict[str, Any]]:
-    """Runs one ``tool_use`` block; returns the record and the ``tool_result`` block."""
+async def call_tool(mcp: Client, block: dict[str, Any]) -> tuple[ToolCall, dict[str, Any]]:
+    """Runs one ``tool_use`` block through the MCP client.
+
+    Args:
+        mcp: The connected MCP client.
+        block: The model's ``tool_use`` block.
+
+    Returns:
+        The record and the ``tool_result`` block for the model; a failed call is an error result,
+        not raised.
+    """
     name = str(block.get("name", ""))
     arguments = block.get("input") or {}
     started = time.perf_counter()
@@ -103,6 +112,76 @@ async def _call_tool(mcp: Client, block: dict[str, Any]) -> tuple[ToolCall, dict
     if is_error:
         tool_result["is_error"] = True
     return record, tool_result
+
+
+async def model_turn(client: ModelClient, request: ModelRequest) -> tuple[ModelResponse, ModelTurn]:
+    """Sends one request and records the turn.
+
+    Args:
+        client: The model.
+        request: The request.
+
+    Returns:
+        The response and its `ModelTurn`. Exceptions from the client propagate.
+    """
+    started = time.perf_counter()
+    response = await client.create(request)
+    turn = ModelTurn(
+        stop_reason=response.stop_reason,
+        content=response.content,
+        input_tokens=response.input_tokens,
+        output_tokens=response.output_tokens,
+        latency_s=time.perf_counter() - started,
+    )
+    return response, turn
+
+
+def tool_uses(response: ModelResponse) -> list[dict[str, Any]]:
+    """The ``tool_use`` blocks of a response that asks for tools, else ``[]``."""
+    uses = [b for b in response.content if b.get("type") == "tool_use"]
+    return uses if response.stop_reason == "tool_use" else []
+
+
+def end_of_turn(
+    response: ModelResponse, n_calls: int, max_tool_calls: int
+) -> tuple[Outcome, str, str | None] | None:
+    """Whether the conversation ends after ``response``.
+
+    Args:
+        response: The latest model response.
+        n_calls: Tool calls made so far.
+        max_tool_calls: The limit.
+
+    Returns:
+        ``(outcome, final answer, error)`` when it ends (no tool calls asked for, or the calls
+        would pass the limit); ``None`` when the requested tools should run.
+    """
+    uses = tool_uses(response)
+    if not uses:
+        outcome = _OUTCOMES.get(response.stop_reason, Outcome.UNEXPECTED_STOP)
+        return outcome, response_text(response.content), None
+    if n_calls + len(uses) > max_tool_calls:
+        return Outcome.TOOL_LIMIT, "", f"model asked for more than {max_tool_calls} tool calls"
+    return None
+
+
+class CaseRunner(Protocol):
+    """Runs one case once: `run_case`, or the agent's `run_agent_case` (spec 004)."""
+
+    async def __call__(
+        self,
+        case: Case,
+        client: ModelClient,
+        server: Any,
+        *,
+        model_id: str,
+        effort: str,
+        repeat: int,
+        max_tool_calls: int = ...,
+        max_tokens: int = ...,
+    ) -> Transcript:
+        """Returns the run's transcript."""
+        ...
 
 
 async def run_case(
@@ -151,34 +230,20 @@ async def run_case(
                 tools=tools,
                 effort=effort,
             )
-            turn_started = time.perf_counter()
             try:
-                response = await client.create(request)
+                response, turn = await model_turn(client, request)
             except Exception as e:  # noqa: BLE001 - recorded; the next case still runs
                 outcome, error = Outcome.MODEL_ERROR, f"{type(e).__name__}: {e}"
                 break
-            turns.append(
-                ModelTurn(
-                    stop_reason=response.stop_reason,
-                    content=response.content,
-                    input_tokens=response.input_tokens,
-                    output_tokens=response.output_tokens,
-                    latency_s=time.perf_counter() - turn_started,
-                )
-            )
-            uses = [b for b in response.content if b.get("type") == "tool_use"]
-            if response.stop_reason != "tool_use" or not uses:
-                outcome = _OUTCOMES.get(response.stop_reason, Outcome.UNEXPECTED_STOP)
-                final = response_text(response.content)
-                break
-            if len(calls) + len(uses) > max_tool_calls:
-                outcome = Outcome.TOOL_LIMIT
-                error = f"model asked for more than {max_tool_calls} tool calls"
+            turns.append(turn)
+            ended = end_of_turn(response, len(calls), max_tool_calls)
+            if ended is not None:
+                outcome, final, error = ended
                 break
             messages.append({"role": "assistant", "content": response.content})
             results = []
-            for block in uses:
-                record, tool_result = await _call_tool(mcp, block)
+            for block in tool_uses(response):
+                record, tool_result = await call_tool(mcp, block)
                 calls.append(record)
                 results.append(tool_result)
             messages.append({"role": "user", "content": results})
@@ -210,6 +275,7 @@ async def run_all(
     repeats: int,
     max_tool_calls: int = MAX_TOOL_CALLS,
     on_transcript: Callable[[Transcript], None] | None = None,
+    case_runner: CaseRunner = run_case,
 ) -> list[Transcript]:
     """Runs every case ``repeats`` times, sequentially and case-major.
 
@@ -224,6 +290,7 @@ async def run_all(
         repeats: Runs per case.
         max_tool_calls: Tool-call limit per run.
         on_transcript: Called after each run (progress).
+        case_runner: Runs one case: `run_case` (the plain loop, default) or the agent's.
 
     Returns:
         The transcripts, case-major.
@@ -232,7 +299,7 @@ async def run_all(
     for case in cases:
         pricer: PricerApi = DownPricer() if case.pricer_fault == "down" else api
         for repeat in range(1, repeats + 1):
-            transcript = await run_case(
+            transcript = await case_runner(
                 case,
                 client,
                 build_server(pricer),

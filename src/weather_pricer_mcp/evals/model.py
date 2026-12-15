@@ -21,6 +21,9 @@ class ModelRequest:
         tools: Tool definitions (``name``, ``description``, ``input_schema``).
         effort: ``low`` … ``max``; always explicit.
         output_schema: A JSON schema the final text must follow (structured outputs), or None.
+        thinking: False asks a local model not to think for this request (spec 004 amendment B:
+            the agent's plan call). The Ollama client sends it as ``think: false``; the Bedrock
+            client ignores it and keeps adaptive thinking. True, the default, sends nothing.
     """
 
     model: str
@@ -30,6 +33,7 @@ class ModelRequest:
     tools: list[dict[str, Any]]
     effort: str
     output_schema: dict[str, Any] | None = None
+    thinking: bool = True
 
 
 @dataclass(frozen=True)

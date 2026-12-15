@@ -25,6 +25,13 @@ evals = [
     # Optional, so the MCP server itself never needs it.
     "anthropic[bedrock]>=2.18,<3",
 ]
+agent = [
+    # Spec 004: the agent's plan/act/guard graph, state and control flow. Only the graph is used:
+    # models go through the existing ModelClient, not LangChain chat models. Optional, so the
+    # server and plain eval runs never need it. It pulls in langchain-core and langsmith; LangSmith
+    # tracing stays off unless LANGSMITH_* environment variables are set.
+    "langgraph>=1.0,<2",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -45,7 +52,7 @@ select = ["E", "F", "W", "I", "UP", "B", "D"]
 [tool.ruff.lint.isort]
 # tests/evals/eval_support.py is outside `src`, and ruff's first-party detection for it differed
 # between the local run and CI (DEVELOPMENT-LOG 3.14); naming it removes the detection.
-known-first-party = ["weather_pricer_mcp", "eval_support", "ollama_support"]
+known-first-party = ["weather_pricer_mcp", "eval_support", "ollama_support", "agent", "test_eval_ollama_cli"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

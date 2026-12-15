@@ -143,6 +143,41 @@ python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no
 A local result is a **smoke result, never a baseline**: a 4B model on a laptop says the loop works
 end to end, not how well Claude uses the tools. Smoke results are in `evals/reports/`.
 
+## Agent (spec 004)
+A small [LangGraph](https://langchain-ai.github.io/langgraph/) agent over the same tools, aimed at
+the failure the plain loop showed in the smoke run (a several-month window priced for a January
+question):
+```
+START → plan → act ⇄ guard → … → END          (plan → END when the plan is not valid)
+```
+1. **plan:** one model turn with structured output writes the contract terms the question asks
+   for (city, months, strike, tick, season years; `null` where the question gives none).
+2. **act:** the plain runner's tool loop, with the plan in the system prompt.
+3. **guard:** plain code, no model. Before a `price_contract` or `run_backtest` call reaches the
+   MCP server, it compares the arguments with the plan. On a difference the pricer is **not**
+   called and the model gets an error naming each one ("months: the plan says 01..01; the call
+   asks 2024-01..2024-03"), so it can correct the call. The guard never sees a case's
+   expectations, and adds no numbers of its own.
+
+Models still go through this package's Ollama and Bedrock clients (LangGraph supplies only the
+graph and state), so an agent run writes the same transcripts as a plain one and the same
+graders score both:
+```bash
+pip install -e ".[agent]"                    # langgraph; the server and plain runs never need it
+python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no-judge \
+    --system agent --only tu-cities num-jan-2024-ou ...
+python -m weather_pricer_mcp.agent "Price a London January call, strike 400, £20 a point"
+```
+The second command asks one question on the local model and prints the plan, each tool call
+(`ok`, `error` or `GUARD REJECTED`) and the answer. Agent reports add a System row and the number
+of guard rejections; a rejected call still counts towards the 8-call limit.
+
+**Smoke comparison** (`evals/reports/2026-12-15-agent-smoke/`): on the same 6 cases and local
+model, the plain loop passed 2/6 in both runs and the agent 6/6 in both. Three of the four plain
+failures were the wrong month window, which did not recur with the plan and guard; the fourth
+was a grader limit that the agent's wording happened to avoid. The two agent runs were identical word for
+word, so this is in effect 6 cases once: a direction, not a measured improvement.
+
 ## Roadmap
 Free first: everything is built and tested at no cost, and the paid runs happen together at the
 end.

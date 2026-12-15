@@ -94,6 +94,8 @@ class RunMeta:
     ollama_version: str | None = None
     model_digest: str | None = None
     options: Mapping[str, Any] | None = None
+    system: str = "plain"
+    """``plain`` (the runner's tool loop) or ``agent`` (spec 004: plan + guard)."""
 
     @property
     def local(self) -> bool:
@@ -176,6 +178,8 @@ class RunSummary:
     latency_p95_s: float
     cost_estimate_usd: float | None
     failures: list[tuple[str, int, list[str]]] = field(default_factory=list)
+    guard_rejections: int = 0
+    """Tool calls the agent's guard did not send to the pricer, over all runs (spec 004)."""
 
 
 def _nearest_rank(values: Sequence[float], p: float) -> float:
@@ -241,7 +245,9 @@ def summarise(results: Sequence[CaseResult], meta: RunMeta, prices: PriceTable) 
             tokens[0] * model_price.input_usd_per_mtok + tokens[1] * model_price.output_usd_per_mtok
         ) / 1_000_000
     latencies = [r.transcript.latency_s for r in results]
+    guard_rejections = sum(c.guard_rejected for r in results for c in r.transcript.tool_calls)
     return RunSummary(
+        guard_rejections=guard_rejections,
         meta=meta,
         prices=prices,
         n_results=n,
@@ -304,6 +310,8 @@ def render_summary_md(summary: RunSummary) -> str:
         ]
     else:
         lines.append(f"| AWS region | {m.region} |")
+    if m.system == "agent":
+        lines.append("| System | agent (plan + guard) |")
     lines += [
         f"| Repeats | {m.repeats} |",
         f"| Pricer version | {m.pricer_version} |",
@@ -344,6 +352,12 @@ def render_summary_md(summary: RunSummary) -> str:
     judge_failures = summary.grader_failures.get("judge", 0) if m.judged else "not run"
     lines.append(f"| judge | {judge_failures} |")
     lines += ["", "Outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(summary.outcomes.items()))]
+    if m.system == "agent":
+        lines += [
+            "",
+            f"Guard rejections: {summary.guard_rejections} "
+            "(tool calls the agent guard did not send to the pricer).",
+        ]
     cost = f"US${summary.cost_estimate_usd:.2f}" if summary.cost_estimate_usd is not None else "n/a"
     cost_line = (
         "- Cost: none (local): the model ran on this machine, so there is no bill."
