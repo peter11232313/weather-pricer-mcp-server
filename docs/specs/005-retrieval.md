@@ -41,11 +41,16 @@ In (new package `weather_pricer_mcp.retrieval`, optional extra `[retrieval]`):
 - **Runner:** `run --docs-index <dir>` starts the in-process server with the index; it works with
   `--system plain` and `--system agent`. `summary.md` names the index manifest (pricer commit and
   embedding model). The agent's guard never checks `search_docs`.
-- **Cases:** a new `docs` category of 8 cases (decision 4). Each has an answer only
+- **Mentions matcher, prefix terms (decision 6):** a `must_mention` term ending in `*` matches
+  any word that starts with it (`interpolat*` matches "interpolate", "interpolated",
+  "interpolation"). Every other term keeps today's whole-word match, so the 42 existing cases and
+  earlier reports grade exactly as before.
+- **Cases:** a new `docs` category of 8 cases in their own file, `evals/docs-cases.jsonl`
+  (decisions 4 and 7). Each has an answer only
   in the pricer's documents, `expect_tools: search_docs`, `expect_sources` and `must_mention`.
   Examples:
   - "Why is the London temperature interpolated to the Heathrow station instead of using the
-    nearest ERA5 grid cell?" → `docs/decisions/0003-…`; must mention interpolation and the coast/sea.
+    nearest ERA5 grid cell?" → `docs/decisions/0003-…`; must mention `interpolat*` and the coast/sea.
   - "Is daily HDD rounded before it is summed?" → `docs/decisions/0004-…`.
   - "Which season year is the winter 1991/92?" → `README.md` or `docs/specs/003-burn-analysis.md`
     (a season is labelled by the year of its first accrual day).
@@ -85,7 +90,7 @@ Case (new fields only):
  "question": "Why is the London temperature interpolated to Heathrow instead of using the nearest ERA5 grid cell?",
  "expect_tools": [{"name": "search_docs", "args": {"query": "any"}}],
  "expect_sources": ["docs/decisions/0003-city-value-at-settlement-station.md"],
- "must_mention": [["interpolat"], ["sea", "coast", "coastal"]]}
+ "must_mention": [["interpolat*"], ["sea", "coast", "coastal"]]}
 ```
 
 New dependencies (decision 3), in an optional `[retrieval]` extra:
@@ -116,7 +121,10 @@ them. Embedding model (decision 5): `nomic-embed-text` on the same Ollama (about
   report is byte for byte unchanged (the golden files). With it, a run works offline end to end
   with a fake model, the fixture pricer and the fixture index, under `--system plain` and
   `--system agent`; `summary.md` names the index's pricer commit and embedding model.
-- [ ] **Cases.** 8 `docs` cases load and validate. Each expected source exists in the pricer
+- [ ] **Prefix terms.** `interpolat*` matches "interpolated" and "interpolation" but not
+  "reinterpolate"; `interpolat` without `*` still matches none of them; every existing mentions
+  test passes unchanged.
+- [ ] **Cases.** 8 `docs` cases in `evals/docs-cases.jsonl` load and validate. Each expected source exists in the pricer
   repo at the recorded commit, and each `must_mention` term is in that source (a test over the
   checked-out pricer repo, skipped when it is not present).
 - [ ] **No `[retrieval]` needed elsewhere.** With `llama_index` unimportable, the server without
@@ -127,7 +135,9 @@ them. Embedding model (decision 5): `nomic-embed-text` on the same Ollama (about
   smoke comparison.
 - [ ] **Smoke comparison (manual, `-m ollama`).** The 8 `docs` cases on `qwen3.5:4b`, plain
   system, without and with `search_docs`, once each (the agent runs proved repeatable; plain runs
-  did not, which is reported). Committed beside the earlier smoke reports with per-case verdicts
+  did not, which is reported). Verdicts are reported per grader: without `search_docs` the
+  trajectory and retrieval graders fail by design, so the comparison is the mentions grader, with
+  the retriever's own top-4 hit rate beside it (decision 8). Committed beside the earlier smoke reports with per-case verdicts
   per grader and wall clock, and reported as a direction, not a measured improvement.
 - [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
   README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated; the new dependencies justified in the PR.
@@ -149,6 +159,14 @@ them. Embedding model (decision 5): `nomic-embed-text` on the same Ollama (about
    the 8 cases; the owner checks them before they are committed (as with spec 002).
 5. **Embedding model:** `nomic-embed-text` through Ollama (about 270 MB), pulled once. Not asked
    separately; the owner may change it before planning.
+
+6. **Prefix terms in the mentions matcher** (owner, after planning): opt-in with a trailing `*`,
+   not global prefix matching, so existing grading is unchanged.
+7. **Docs cases in their own file** (owner, after planning): the 42-case set and default runs
+   stay untouched; two existing tests that fix the categories at six
+   (`test_case_categories_are_the_six_of_the_spec`, the 5-per-category count) are edited, with the
+   owner's approval, to allow the `docs` category outside `evals/cases.jsonl`.
+8. **Smoke comparison per grader** (owner, after planning), as in the criterion.
 
 ## Open questions
 - None.
