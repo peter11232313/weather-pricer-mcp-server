@@ -102,13 +102,15 @@ def test_collect_corpus_takes_the_globbed_files_and_methods_and_excludes_log_and
     assert not sources & EXCLUDED_SOURCES
 
 
-def test_collect_corpus_sha256_is_of_each_file_s_bytes() -> None:
+def test_collect_corpus_sha256_is_of_each_file_s_lf_normalised_bytes() -> None:
+    # Owner-approved edit (mid-way review): LF-normalised, so Windows and CI hash alike.
     from weather_pricer_mcp.retrieval.corpus import collect_corpus
 
     files = {f.source: f for f in collect_corpus(DOCS_REPO)}
 
     for source in CORPUS_SOURCES:
-        expected = hashlib.sha256((DOCS_REPO / source).read_bytes()).hexdigest()
+        raw = (DOCS_REPO / source).read_bytes().replace(b"\r\n", b"\n")
+        expected = hashlib.sha256(raw).hexdigest()
         assert files[source].sha256 == expected, source
     assert len(files[METHODS].sha256) == 64
 
@@ -285,3 +287,15 @@ def test_collect_corpus_repo_without_readme_raises_naming_it(tmp_path: Path) -> 
 
     with pytest.raises(DocsIndexError, match="README.md"):
         collect_corpus(tmp_path)
+
+
+def test_collect_corpus_crlf_and_lf_checkouts_hash_alike(tmp_path: Path) -> None:
+    from weather_pricer_mcp.retrieval.corpus import collect_corpus
+
+    lf = _copy_repo(tmp_path / "lf")
+    crlf = _copy_repo(tmp_path / "crlf")
+    for path in [lf / "README.md", crlf / "README.md"]:
+        path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+    (crlf / "README.md").write_bytes((crlf / "README.md").read_bytes().replace(b"\n", b"\r\n"))
+
+    assert collect_corpus(lf) == collect_corpus(crlf)

@@ -84,7 +84,9 @@ def test_build_index_manifest_names_every_corpus_file_with_its_sha256(
 
     assert set(files) == CORPUS_SOURCES | {METHODS}
     for source in CORPUS_SOURCES:
-        assert files[source] == hashlib.sha256((DOCS_REPO / source).read_bytes()).hexdigest()
+        # Owner-approved edit (mid-way review): the hash is of the LF-normalised bytes.
+        raw = (DOCS_REPO / source).read_bytes().replace(b"\r\n", b"\n")
+        assert files[source] == hashlib.sha256(raw).hexdigest()
     assert re.fullmatch(r"[0-9a-f]{64}", files[METHODS])
 
 
@@ -169,7 +171,8 @@ async def test_search_passage_text_is_the_section_body_without_its_heading_line(
 
     best = (await _search(out))[0]
 
-    assert best.text.replace("\r\n", "\n").strip() == CONTEXT_BODY
+    # Owner-approved edit (mid-way review): exactly the stored passage, no normalising.
+    assert best.text == CONTEXT_BODY
 
 
 @pytest.mark.anyio

@@ -25,7 +25,8 @@ class CorpusFile:
     Attributes:
         source: Its path relative to the repository (``/`` separated), or ``METHODS_SOURCE``.
         text: Its text (UTF-8, line endings normalised to LF).
-        sha256: The sha256 of its bytes, as read.
+        sha256: The sha256 of its UTF-8 bytes with line endings normalised to LF: what is
+            indexed, and the same for a Windows (CRLF) and a Linux checkout of one commit.
     """
 
     source: str
@@ -34,8 +35,8 @@ class CorpusFile:
 
 
 def _corpus_file(source: str, raw: bytes) -> CorpusFile:
-    text = raw.decode("utf-8").replace("\r\n", "\n")
-    return CorpusFile(source=source, text=text, sha256=hashlib.sha256(raw).hexdigest())
+    lf = raw.replace(b"\r\n", b"\n")
+    return CorpusFile(source=source, text=lf.decode("utf-8"), sha256=hashlib.sha256(lf).hexdigest())
 
 
 def collect_corpus(repo: Path) -> list[CorpusFile]:
