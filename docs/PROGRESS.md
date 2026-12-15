@@ -27,7 +27,7 @@ _Last updated: 2026-12-15_
   - smoke result committed (`evals/reports/2026-12-10-ollama-smoke/`): 2/6 in both runs; the same
     seed did not give identical runs (3 of 6 answers differed), and the spec now says so;
   - 561 tests; two code review rounds PASS, their SHOULDs taken.
-- **Spec 004 — LangGraph agent** (branch `feat/004-langgraph-agent`, not yet pushed):
+- **Spec 004 — LangGraph agent** (merged, PR #8, 2026-12-15):
   - plan node (structured output, strict plan model), act node over the shared runner helpers,
     deterministic argument guard (months, strike, cities; backtests on `first_season_year` only);
     LangGraph over the existing `ModelClient`, optional `[agent]` extra;
@@ -51,25 +51,24 @@ _Last updated: 2026-12-15_
     gate with the PR, whose description justifies `langgraph`.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004: PR opened 2026-12-15 (owner's OK); merge once CI is green and the owner approves.
-2. Spec 004 deferred cleanups: move the Ollama constants and the pricer check out of
+1. Spec 004 deferred cleanups: move the Ollama constants and the pricer check out of
    `evals/__main__.py` into a shared module; test-style nits (DEVELOPMENT-LOG 5.9); the guard's
    month message should say the month must be `YYYY-MM` when the call sends `"01"` (5.11); if
    the agent is ever served, move the tool loop out of `evals/` (production code should not
    depend on the test harness).
-3. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
+2. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
    date range) fail traceability; decide whether to exempt simple date spans.
-4. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
+3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
    Also: `OLLAMA_HOST=":11434"` is not read as localhost (Ollama's client accepts it).
-5. Retrieval (spec 005, LlamaIndex), against the local model; Dify deferred.
-6. Observability (OpenTelemetry, local Grafana).
-7. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
-8. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,
+4. Retrieval (spec 005, LlamaIndex), against the local model; Dify deferred.
+5. Observability (OpenTelemetry, local Grafana).
+6. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
+7. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,
    baselines for the plain model and the agent, a short deployment, then destroy.
-9. Spec 001 AC10 (manual check, transcript to `docs/transcripts/`).
-10. Pricer repo follow-up: the σ_U "±£60-70" figure in its README, PROGRESS and DEVELOPMENT-LOG
+8. Spec 001 AC10 (manual check, transcript to `docs/transcripts/`).
+9. Pricer repo follow-up: the σ_U "±£60-70" figure in its README, PROGRESS and DEVELOPMENT-LOG
     should read "roughly £450 to £680" for the Nov-Mar 2024 call, strike 1,800.
-11. Since the repo is now public: check whether the pricer repo linked from the README should be
+10. Since the repo is now public: check whether the pricer repo linked from the README should be
     public too (owner's call).
 
 ## Open questions
