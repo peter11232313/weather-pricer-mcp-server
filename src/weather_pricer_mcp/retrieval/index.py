@@ -86,11 +86,18 @@ def build_index(
 
     Returns:
         The manifest written to ``out``.
+
+    Raises:
+        DocsIndexError: The repository or its README is missing, or embedding the passages
+            failed (the embedder's message is kept); nothing is written then.
     """
     corpus = collect_corpus(repo)
     parser = MarkdownNodeParser(include_metadata=False, include_prev_next_rel=False)
     nodes = [node for file in corpus for node in _passages(file, parser)]
-    index = VectorStoreIndex(nodes, embed_model=embedder)
+    try:
+        index = VectorStoreIndex(nodes, embed_model=embedder)
+    except Exception as e:  # the embedder's errors vary by backend; keep the message
+        raise DocsIndexError(f"embedding the docs failed: {e}") from e
     # An old manifest must not outlive its store if this build fails half way.
     (out / MANIFEST_FILE).unlink(missing_ok=True)
     index.storage_context.persist(persist_dir=str(out))

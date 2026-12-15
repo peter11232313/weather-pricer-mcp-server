@@ -215,6 +215,30 @@ def test_retrieval_build_model_not_pulled_exits_1_naming_ollama_pull(
     assert not (out / "manifest.json").exists()
 
 
+class _FailingEmbedding(HashEmbedding):
+    """Fails on the first document, as Ollama does when it stops part way through a build."""
+
+    def _get_text_embedding(self, text: str) -> list[float]:
+        raise ConnectionError("ollama went away")
+
+
+@pytest.mark.usefixtures("clean_env")
+def test_retrieval_build_embedding_failure_exits_1_naming_it_without_traceback(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeOllamaEmbed()
+    main = _patched_main(monkeypatch, fake)
+    import weather_pricer_mcp.retrieval.__main__ as cli
+
+    monkeypatch.setattr(cli, "make_embedder", lambda url, model: _FailingEmbedding())
+    out = tmp_path / "docs-index"
+
+    code = main(["build", "--pricer-repo", str(repo), "--out", str(out)])
+
+    _assert_clean_error(code, capsys.readouterr().err, "ollama went away")
+    assert not (out / "manifest.json").exists()
+
+
 # --- check ----------------------------------------------------------------------------------
 
 
