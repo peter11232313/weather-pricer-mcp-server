@@ -1,10 +1,22 @@
 """Spec 002 AC "Mention and refusal graders, known answers", and the pass rule (`case_passed`)."""
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from eval_support import fixture_body, grader, judge_result, make_case, make_transcript, tool_call
+from eval_support import (
+    BASE_CASE,
+    fixture_body,
+    grader,
+    judge_result,
+    make_case,
+    make_transcript,
+    tool_call,
+)
+from weather_pricer_mcp.evals.cases import load_cases
+from weather_pricer_mcp.evals.errors import CaseFileError
 from weather_pricer_mcp.evals.graders import (
     GraderResult,
     case_passed,
@@ -236,3 +248,90 @@ def test_refusal_amount_after_the_number_is_invented_even_if_the_strike_matches(
 
     assert not result.passed
     assert "400" in " ".join(result.reasons)
+
+
+# --- spec 005 decision 6: prefix terms (a trailing `*`) ---------------------------------------
+# `term_found` is the plan's public name for the matcher (step 1); it is imported inside each test
+# so that, before it exists, each test fails on its own.
+
+
+@pytest.mark.parametrize(
+    ("term", "text", "found"),
+    [
+        ("interpolat*", "the value is interpolated to heathrow", True),
+        ("interpolat*", "interpolation to the station", True),
+        ("interpolat*", "we interpolate the cells", True),
+        ("interpolat*", "the interpolat step", True),
+        ("interpolat*", "we reinterpolate the cells", False),
+        ("interpolat*", "inter polated", False),
+        ("interpolat", "the value is interpolated", False),
+        ("interpolat", "interpolation to the station", False),
+        ("interpolat", "we reinterpolate the cells", False),
+        ("settlement stat*", "the settlement  station of london", True),
+        ("settlement stat*", "the settlement area", False),
+        ("trend", "the trends differ", False),
+        ("ou", "thank you", False),
+    ],
+    ids=[
+        "prefix-interpolated",
+        "prefix-interpolation",
+        "prefix-interpolate",
+        "prefix-bare-stem",
+        "prefix-needs-word-start",
+        "prefix-split-word",
+        "no-star-interpolated",
+        "no-star-interpolation",
+        "no-star-reinterpolate",
+        "multi-word-prefix",
+        "multi-word-prefix-miss",
+        "whole-word-trends",
+        "whole-word-you",
+    ],
+)
+def test_term_found_prefix_star_matches_word_starts_and_plain_terms_stay_whole_word(
+    term: str, text: str, found: bool
+) -> None:
+    from weather_pricer_mcp.evals.graders import term_found
+
+    assert term_found(term, text) is found
+
+
+def test_mentions_prefix_term_passes_case_insensitively_as_a_synonym() -> None:
+    passed, reasons = _mentions(
+        "INTERPOLATION to Heathrow avoids the coast.",
+        must_mention=[["interpolat*"], ["sea", "coast", "coastal"]],
+    )
+
+    assert passed, reasons
+
+
+def test_mentions_prefix_term_in_must_not_fails_naming_it() -> None:
+    passed, reasons = _mentions("The prices were averaged.", must_not=["averag*"])
+
+    assert not passed
+    assert "averag*" in reasons
+
+
+@pytest.mark.parametrize(
+    ("field", "term"),
+    [
+        ("must_mention", "inter*polate"),
+        ("must_mention", "*"),
+        ("must_mention", ["coast", "*sea"]),
+        ("must_not", "average*of the methods"),
+        ("must_not", ["*"]),
+    ],
+    ids=["mid-term", "alone", "leading-in-synonyms", "must-not-mid-term", "must-not-alone"],
+)
+def test_case_star_not_at_the_end_of_a_term_is_rejected_at_load_naming_case_and_field(
+    field: str, term: str | list[str], tmp_path: Path
+) -> None:
+    line = json.dumps({**BASE_CASE, "id": "bad-star", field: [term]})
+    path = tmp_path / "cases.jsonl"
+    path.write_text(line + "\n", encoding="utf-8")
+
+    with pytest.raises(CaseFileError) as info:
+        load_cases(path)
+
+    assert "bad-star" in str(info.value)
+    assert field in str(info.value)

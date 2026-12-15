@@ -62,7 +62,7 @@ select = ["E", "F", "W", "I", "UP", "B", "D"]
 [tool.ruff.lint.isort]
 # tests/evals/eval_support.py is outside `src`, and ruff's first-party detection for it differed
 # between the local run and CI (DEVELOPMENT-LOG 3.14); naming it removes the detection.
-known-first-party = ["weather_pricer_mcp", "eval_support", "ollama_support", "agent", "test_eval_ollama_cli"]
+known-first-party = ["weather_pricer_mcp", "eval_support", "ollama_support", "agent", "retrieval", "test_eval_ollama_cli"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
