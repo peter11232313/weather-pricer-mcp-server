@@ -1,0 +1,3 @@
+pricer_repo = "weather-derivatives-pricer"
+# The pricer commit the docs cases (evals/docs-cases.jsonl) were checked against (spec 005, D4).
+pricer_commit = "33c8484025fa0337e8638c5ab74afc3de454cbfc"
