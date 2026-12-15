@@ -100,46 +100,46 @@ them. Embedding model (decision 5): `nomic-embed-text` on the same Ollama (about
 4B chat model's 4-5 GB).
 
 ## Acceptance criteria
-- [ ] **Build.** Given a fixture repo of 3 small Markdown files and a fake embedder (no network),
+- [x] **Build.** Given a fixture repo of 3 small Markdown files and a fake embedder (no network),
   `build` writes an index and a manifest naming every file with its sha256, the embedding model
   and the chunk settings. A file outside the corpus globs is not indexed. Building twice from the
   same files gives the same manifest.
-- [ ] **Search.** Given that index, `search_docs("settlement station")` returns at most `top_k`
+- [x] **Search.** Given that index, `search_docs("settlement station")` returns at most `top_k`
   passages, best first; each has `source`, `heading` and `text`, and the text equals the stored
   passage exactly. `top_k` outside 1..8 is a tool error.
-- [ ] **Tool only with an index.** Without `--docs-index` the server lists exactly the four
+- [x] **Tool only with an index.** Without `--docs-index` the server lists exactly the four
   tools it lists today. With it, five. A missing or unreadable index fails at start-up with a
   clear message, not on the first call. An index whose manifest names another embedding model than
   the one configured fails the same way.
-- [ ] **Traceability.** A currency number that appears only in a `search_docs` result is
+- [x] **Traceability.** A currency number that appears only in a `search_docs` result is
   untraceable; a non-currency number there is traceable (the `describe_methods` rule).
-- [ ] **Retrieval grader.** Given a transcript whose `search_docs` call returned a passage from an
+- [x] **Retrieval grader.** Given a transcript whose `search_docs` call returned a passage from an
   expected source, the grader passes; given one that returned only other sources, or made no
   `search_docs` call, it fails naming the expected sources. A case without `expect_sources` is
   not graded by it.
-- [ ] **Runner.** Without `--docs-index` every existing test passes unchanged and a plain run's
+- [x] **Runner.** Without `--docs-index` every existing test passes unchanged and a plain run's
   report is byte for byte unchanged (the golden files). With it, a run works offline end to end
   with a fake model, the fixture pricer and the fixture index, under `--system plain` and
   `--system agent`; `summary.md` names the index's pricer commit and embedding model.
-- [ ] **Prefix terms.** `interpolat*` matches "interpolated" and "interpolation" but not
+- [x] **Prefix terms.** `interpolat*` matches "interpolated" and "interpolation" but not
   "reinterpolate"; `interpolat` without `*` still matches none of them; every existing mentions
   test passes unchanged.
-- [ ] **Cases.** 8 `docs` cases in `evals/docs-cases.jsonl` load and validate. Each expected source exists in the pricer
+- [x] **Cases.** 8 `docs` cases in `evals/docs-cases.jsonl` load and validate. Each expected source exists in the pricer
   repo at the recorded commit, and each `must_mention` term is in that source (a test over the
   checked-out pricer repo, skipped when it is not present).
-- [ ] **No `[retrieval]` needed elsewhere.** With `llama_index` unimportable, the server without
+- [x] **No `[retrieval]` needed elsewhere.** With `llama_index` unimportable, the server without
   an index, plain and agent runs without `--docs-index`, and the tests outside
   `tests/retrieval/` work. `--docs-index` and the `retrieval` commands exit 1 naming the extra.
-- [ ] **Retrieval check (manual, needs Ollama).** `retrieval check` on the real index reports, per
+- [x] **Retrieval check (manual, needs Ollama).** `retrieval check` on the real index reports, per
   `docs` case, whether an expected source is in the top 4, and the total. Committed with the
   smoke comparison.
-- [ ] **Smoke comparison (manual, `-m ollama`).** The 8 `docs` cases on `qwen3.5:4b`, plain
+- [x] **Smoke comparison (manual, `-m ollama`).** The 8 `docs` cases on `qwen3.5:4b`, plain
   system, without and with `search_docs`, once each (the agent runs proved repeatable; plain runs
   did not, which is reported). Verdicts are reported per grader: without `search_docs` the
   trajectory and retrieval graders fail by design, so the comparison is the mentions grader, with
   the retriever's own top-4 hit rate beside it (decision 8). Committed beside the earlier smoke reports with per-case verdicts
   per grader and wall clock, and reported as a direction, not a measured improvement.
-- [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
+- [x] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no network;
   README, CHANGELOG, PROGRESS and DEVELOPMENT-LOG updated; the new dependencies justified in the PR.
 
 ## Decisions (owner, 2026-12-15)

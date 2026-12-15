@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-16_
 
 ## Done
 - Repository created and scaffolded (made public on GitHub 2026-12-11): working rules (AGENTS.md, CLAUDE.md, Python
@@ -49,10 +49,27 @@ _Last updated: 2026-12-15_
     runs, plain 2/6; the two agent runs were identical word for word, so in effect one sample
     (DEVELOPMENT-LOG 5.11). All 13 acceptance criteria and amendment B's 7 ticked; the merge
     gate with the PR, whose description justifies `langgraph`.
+- **Spec 005 — retrieval** (branch `feat/005-retrieval`, PR to open, 2026-12-16):
+  - `search_docs`, a fifth tool served only with `--docs-index` / `WEATHER_PRICER_DOCS_INDEX`:
+    passages of the pricer's README, architecture, decisions and specs (and `methods.md`)
+    verbatim with source and heading; LlamaIndex 0.14 with `nomic-embed-text` on local Ollama,
+    optional `[retrieval]` extra (44 packages, justified in the PR);
+  - `python -m weather_pricer_mcp.retrieval build|check`; a manifest with the pricer commit, LF
+    sha256 per file, embedding model and digest; a bad index or another model stops the server
+    or the run before it starts;
+  - graders version 2: a retrieval grader, `search_docs` numbers traceable like
+    `describe_methods` (non-currency only), prefix mention terms (`interpolat*`); `evals run
+    --docs-index` for plain and agent; 8 `docs` cases in `evals/docs-cases.jsonl`;
+  - `ollama_url` moved to `weather_pricer_mcp.ollama_url`;
+  - retriever alone 7/8 in the top 4; smoke comparison (`evals/reports/2026-12-16-docs-smoke/`)
+    plain qwen3.5:4b 0/8 without, 6/8 with (mentions failures 8 and 1), one run each: a
+    direction (DEVELOPMENT-LOG 6.8, 6.9);
+  - 918 tests; ruff, format and mypy green; mid-way and final reviews PASS, SHOULDs taken; all
+    12 acceptance criteria ticked.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004 deferred cleanups: move the Ollama constants and the pricer check out of
-   `evals/__main__.py` into a shared module; test-style nits (DEVELOPMENT-LOG 5.9); the guard's
+1. Spec 004 deferred cleanups: move the pricer check out of `evals/__main__.py` into a shared
+   module (the Ollama URL moved in spec 005); test-style nits (DEVELOPMENT-LOG 5.9); the guard's
    month message should say the month must be `YYYY-MM` when the call sends `"01"` (5.11); if
    the agent is ever served, move the tool loop out of `evals/` (production code should not
    depend on the test harness).
@@ -60,7 +77,12 @@ _Last updated: 2026-12-15_
    date range) fail traceability; decide whether to exempt simple date spans.
 3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
    Also: `OLLAMA_HOST=":11434"` is not read as localhost (Ollama's client accepts it).
-4. Retrieval (spec 005, LlamaIndex), against the local model; Dify deferred.
+4. Spec 005 follow-ups: merge the PR; `repo_commit` does not flag a dirty pricer checkout;
+   `open_docs_index` checks the model name, not its digest; `doc-season-label` is a retriever
+   miss with the raw question (not tuned: the cases are the test set); the retrieval CLI imports
+   `evals.cases` for `check`; run the judge on the `docs` cases in the paid phase (the smoke run
+   showed answers that misread a right passage, which only the judge would catch); note in the
+   next 42-case report that graders versions 1 and 2 give the same verdicts there. Dify deferred.
 5. Observability (OpenTelemetry, local Grafana).
 6. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
 7. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,

@@ -35,7 +35,8 @@ measured improvement.
 | with `search_docs` | 6/8 | 1 | 2,808 s (47 min) | 76,394 / 5,724 | [summary-with.md](summary-with.md) |
 
 Retriever alone ([retrieval-check.md](retrieval-check.md), the case questions as queries): an
-expected source in the top 4 for 7 of 8 cases, each hit at rank 1.
+expected source in the top 4 for 7 of 8 cases, each hit at rank 1. That file is the rerun after
+`doc-london-window` gained spec 002; the first check gave 6/8 (DEVELOPMENT-LOG 6.8).
 
 **Comparison: the mentions grader.** Without `search_docs` the trajectory and retrieval graders
 fail by design (each case expects a `search_docs` call), so they say nothing about the answers.
@@ -67,7 +68,7 @@ Verdicts: trajectory / traceability / mentions / retrieval. Time is the case's l
   ("winter 1991/92 season year labeling") reached README and spec 003 in the top 4. One run; it
   does not show the retriever miss is harmless.
 - **`doc-london-window`** passed retrieval only through spec 002 (ADR 0005 was not among the
-  four passages); the owner added spec 002 after the retriever check, since its amendment B gives
+  four passages); the owner added spec 002 after the first retriever check (6/8), since its amendment B gives
   the same windows. The answer got the mentions terms but misread the table: it gives London as
   "08:50 to 09:00 UTC" in one line and Paris as "06:00–07:00 UTC", where the passage says D 06:00
   → D+1 06:00. Traceability caught the invented "07"; the London misreading has no number the
@@ -77,7 +78,7 @@ Verdicts: trajectory / traceability / mentions / retrieval. Time is the case's l
   fit) and never said the API returns 422. A right passage was in front of the model; the answer
   picked another.
 - **Wall clock:** the "with" run was 16 minutes shorter, with fewer output tokens (5,724
-  against 8,278; 11 tool calls against 12). One run each on a shared laptop: not a speed result.
+  against 8,278; 11 tool calls against 12, counted from the git-ignored transcripts). One run each on a shared laptop: not a speed result.
 
 ## Limits
 - One run each way, plain system, 8 cases written for this feature. The cases are the test set,
