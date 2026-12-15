@@ -75,6 +75,12 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
+[[tool.mypy.overrides]]
+# llama-index-embeddings-ollama ships no py.typed (llama-index-core does); only
+# retrieval/ollama_embed.py imports it, and annotates what it returns as BaseEmbedding.
+module = ["llama_index.embeddings.ollama", "llama_index.embeddings.ollama.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
