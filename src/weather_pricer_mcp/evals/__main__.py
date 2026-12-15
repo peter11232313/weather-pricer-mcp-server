@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
@@ -20,7 +20,6 @@ from types import ModuleType
 from typing import Any
 
 import anyio
-import httpx
 from mcp.client import Client
 from mcp.types import TextContent
 
@@ -54,6 +53,7 @@ from weather_pricer_mcp.evals.report import (
 )
 from weather_pricer_mcp.evals.runner import MAX_TOOL_CALLS, CaseRunner, run_all, run_case
 from weather_pricer_mcp.evals.transcript import Outcome, Transcript
+from weather_pricer_mcp.ollama_url import ollama_url as ollama_url  # re-export (moved, spec 005)
 from weather_pricer_mcp.server import build_server
 from weather_pricer_mcp.tools import read_methods_text
 
@@ -73,7 +73,6 @@ DEFAULT_NUM_CTX = 32768
 DEFAULT_REQUEST_TIMEOUT_S = 1800
 """Spec 003 decision 7: a turn took up to 686 s on the owner's CPU."""
 OLLAMA_PREFLIGHT_TIMEOUT_S = 30.0
-OLLAMA_DEFAULT_PORT = 11434
 OLLAMA_EFFORT = "n/a (ollama)"
 """Ollama has no effort setting; recorded instead of the unused ``--effort``."""
 
@@ -335,31 +334,6 @@ async def _run(
         file=sys.stderr,
     )
     return 0
-
-
-def ollama_url(flag: str | None, env: Mapping[str, str]) -> str:
-    """The Ollama server URL: the flag, else ``OLLAMA_HOST``, else the default.
-
-    ``OLLAMA_HOST`` is also the server's bind address, so it may lack a scheme or a port, or be
-    ``0.0.0.0``, which is not a usable client address. As in Ollama's own client, a value without
-    a scheme gets ``http://`` and, without a port, 11434. A URL with an explicit scheme keeps
-    its port (or the scheme's default), since it may point at a proxy.
-
-    Args:
-        flag: ``--ollama-url``, or None.
-        env: The environment.
-
-    Returns:
-        A URL such as ``http://localhost:11434``, without a trailing slash.
-    """
-    raw = flag or env.get("OLLAMA_HOST") or DEFAULT_OLLAMA_URL
-    bare = "://" not in raw
-    url = httpx.URL(f"http://{raw}" if bare else raw)
-    if bare and url.port is None:
-        url = url.copy_with(port=OLLAMA_DEFAULT_PORT)
-    if url.host == "0.0.0.0":
-        url = url.copy_with(host="127.0.0.1")
-    return str(url).rstrip("/")
 
 
 def _load_run_inputs(args: argparse.Namespace) -> tuple[Settings, list[Case], PriceTable]:
