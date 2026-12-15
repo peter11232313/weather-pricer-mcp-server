@@ -32,6 +32,16 @@ agent = [
     # tracing stays off unless LANGSMITH_* environment variables are set.
     "langgraph>=1.0,<2",
 ]
+retrieval = [
+    # Spec 005 (decision 3): the search_docs tool's index over the pricer's documents. LlamaIndex
+    # splits the Markdown by heading, stores and searches the embedded passages; embeddings come
+    # from a local Ollama model. Optional, so the server without an index and the plain and agent
+    # runs never need it. Chosen over a ~150-line hand-rolled retriever because the roadmap names
+    # LlamaIndex; the cost is about 44 packages (nltk, SQLAlchemy, tiktoken, networkx, aiohttp,
+    # pillow among them). Bounded to a minor series: 0.x releases change parser behaviour.
+    "llama-index-core>=0.14.26,<0.15",
+    "llama-index-embeddings-ollama>=0.11,<0.12",
+]
 
 [build-system]
 requires = ["hatchling>=1.25"]
