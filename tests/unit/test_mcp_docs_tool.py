@@ -237,3 +237,12 @@ async def test_docs_tools_search_docs_returns_a_search_result_of_the_passages() 
 
     assert result == SearchResult.model_validate({"passages": PASSAGES[:2]})
     assert docs.queries == [(QUERY, 2)]
+
+
+@pytest.mark.anyio
+async def test_search_docs_text_content_carries_currency_signs_unescaped() -> None:
+    # Traceability reads £ figures from the text content: an escaped £ would make £460.55 a
+    # plain (traceable) number.
+    result = await _call({"query": QUERY, "top_k": 3})
+
+    assert "£460.55" in _text(result)

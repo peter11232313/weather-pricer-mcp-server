@@ -273,3 +273,23 @@ def test_case_search_docs_may_be_forbidden(tmp_path: Path) -> None:
     (case,) = load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))
 
     assert case.forbid_tools == ["search_docs"]
+
+
+@pytest.mark.parametrize("term", ["foo *", "foo\t*"], ids=["space", "tab"])
+def test_case_prefix_term_with_whitespace_before_the_star_is_rejected(
+    term: str, tmp_path: Path
+) -> None:
+    line = _line(id="space-star", must_mention=[term])
+
+    with pytest.raises(CaseFileError, match="space-star"):
+        load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))
+
+
+@pytest.mark.parametrize("source", ["", "docs\\decisions\\0003.md"], ids=["empty", "backslash"])
+def test_case_expect_sources_must_be_non_empty_forward_slash_paths(
+    source: str, tmp_path: Path
+) -> None:
+    line = _line(id="bad-source", expect_sources=[source])
+
+    with pytest.raises(CaseFileError, match="expect_sources"):
+        load_cases(_write_lines(tmp_path / "cases.jsonl", [line]))

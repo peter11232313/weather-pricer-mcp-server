@@ -264,3 +264,24 @@ def test_retrieval_core_modules_import_without_llama_index() -> None:
     )
 
     assert done.returncode == 0, done.stderr
+
+
+# --- review SHOULD: a wrong --pricer-repo fails instead of indexing methods.md alone ------------
+
+
+def test_collect_corpus_missing_repo_raises_naming_it(tmp_path: Path) -> None:
+    from weather_pricer_mcp.retrieval.corpus import collect_corpus
+    from weather_pricer_mcp.retrieval.passages import DocsIndexError
+
+    with pytest.raises(DocsIndexError, match="no-such-repo"):
+        collect_corpus(tmp_path / "no-such-repo")
+
+
+def test_collect_corpus_repo_without_readme_raises_naming_it(tmp_path: Path) -> None:
+    from weather_pricer_mcp.retrieval.corpus import collect_corpus
+    from weather_pricer_mcp.retrieval.passages import DocsIndexError
+
+    (tmp_path / "docs").mkdir()
+
+    with pytest.raises(DocsIndexError, match="README.md"):
+        collect_corpus(tmp_path)

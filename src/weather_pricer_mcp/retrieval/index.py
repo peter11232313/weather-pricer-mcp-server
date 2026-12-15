@@ -1,8 +1,8 @@
 """The LlamaIndex docs index: build it from the corpus, open it, search it (spec 005).
 
 The only module that imports LlamaIndex (the ``[retrieval]`` extra). The embedder is always
-passed explicitly, so LlamaIndex's global ``Settings`` (whose default embedder is OpenAI's) are
-never used.
+passed explicitly, so the embedder in LlamaIndex's global ``Settings`` (OpenAI's by default) is
+never resolved, and no LLM is used.
 """
 
 import importlib.metadata
@@ -47,7 +47,10 @@ def _split_heading(section: str) -> tuple[str, str]:
 
 
 def _passages(file: CorpusFile, parser: MarkdownNodeParser) -> list[TextNode]:
-    """The file's sections as nodes with fixed ids (source and position), empty bodies left out."""
+    """The file's sections as nodes with fixed ids (source and position), empty bodies left out.
+
+    Text before a file's first heading gets the file's source as its heading.
+    """
     sections = parser.get_nodes_from_documents([Document(text=file.text, id_=file.source)])
     nodes: list[TextNode] = []
     for section in sections:
@@ -64,7 +67,14 @@ def _passages(file: CorpusFile, parser: MarkdownNodeParser) -> list[TextNode]:
     return nodes
 
 
-def build_index(repo: Path, out: Path, *, embedder: BaseEmbedding, embed_model: str) -> Manifest:
+def build_index(
+    repo: Path,
+    out: Path,
+    *,
+    embedder: BaseEmbedding,
+    embed_model: str,
+    embed_digest: str | None = None,
+) -> Manifest:
     """Builds the index from the pricer repository's corpus and writes it, with its manifest.
 
     Args:
@@ -72,6 +82,7 @@ def build_index(repo: Path, out: Path, *, embedder: BaseEmbedding, embed_model: 
         out: The index directory (created; files in it are overwritten).
         embedder: The embedding model, as a LlamaIndex embedder.
         embed_model: Its name, for the manifest.
+        embed_digest: Its digest (from Ollama's ``/api/tags``), for the manifest; None if unknown.
 
     Returns:
         The manifest written to ``out``.
@@ -80,11 +91,13 @@ def build_index(repo: Path, out: Path, *, embedder: BaseEmbedding, embed_model: 
     parser = MarkdownNodeParser(include_metadata=False, include_prev_next_rel=False)
     nodes = [node for file in corpus for node in _passages(file, parser)]
     index = VectorStoreIndex(nodes, embed_model=embedder)
+    # An old manifest must not outlive its store if this build fails half way.
+    (out / MANIFEST_FILE).unlink(missing_ok=True)
     index.storage_context.persist(persist_dir=str(out))
     manifest = Manifest(
         pricer_commit=repo_commit(repo),
         embedding_model=embed_model,
-        embedding_digest=None,
+        embedding_digest=embed_digest,
         chunking=chunking_settings(),
         files=[ManifestFile(source=f.source, sha256=f.sha256) for f in corpus],
     )

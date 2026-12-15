@@ -75,7 +75,9 @@ class Case(_Frozen):
     forbid_tools: list[ToolName] = Field(default_factory=list)
     must_mention: list[Term] = Field(default_factory=list)
     must_not: list[Term] = Field(default_factory=list)
-    expect_sources: list[str] = Field(default_factory=list)
+    expect_sources: list[Annotated[str, Field(min_length=1, pattern=r"^[^\\]+$")]] = Field(
+        default_factory=list
+    )
     """Spec 005: a ``search_docs`` call must return a passage from one of these paths."""
     rubric: str = Field(min_length=1)
     refuse: bool = False
@@ -88,9 +90,13 @@ class Case(_Frozen):
         for term in terms:
             for option in [term] if isinstance(term, str) else term:
                 stem = option.removesuffix("*")
-                if "*" in stem or not stem.strip():
+                if (
+                    "*" in stem
+                    or not stem.strip()
+                    or (option.endswith("*") and stem != stem.rstrip())
+                ):
                     raise ValueError(
-                        f"{option!r}: a '*' may only end a term, after at least one character"
+                        f"{option!r}: a '*' may only end a term, right after a character"
                     )
         return terms
 

@@ -262,3 +262,34 @@ def test_open_docs_index_other_embedding_model_raises_naming_both(
 
     assert "nomic-embed-text" in str(info.value)
     assert HASH_MODEL in str(info.value)
+
+
+# --- review SHOULD: the manifest records the embedding model's digest -------------------------
+
+
+def test_build_index_records_the_embedding_digest_it_is_given(repo: Path, tmp_path: Path) -> None:
+    from weather_pricer_mcp.retrieval.index import build_index
+    from weather_pricer_mcp.retrieval.manifest import read_manifest
+
+    manifest = build_index(
+        repo,
+        tmp_path / "idx",
+        embedder=HashEmbedding(),
+        embed_model=HASH_MODEL,
+        embed_digest="abc123",
+    )
+
+    assert manifest.embedding_digest == "abc123"
+    assert read_manifest(tmp_path / "idx").embedding_digest == "abc123"
+
+
+def test_build_index_over_an_old_index_replaces_its_manifest(repo: Path, tmp_path: Path) -> None:
+    from weather_pricer_mcp.retrieval.manifest import read_manifest
+
+    out = tmp_path / "idx"
+    _build(repo, out)
+    (out / "manifest.json").write_text("{stale", encoding="utf-8")
+
+    manifest = _build(repo, out)
+
+    assert read_manifest(out) == manifest

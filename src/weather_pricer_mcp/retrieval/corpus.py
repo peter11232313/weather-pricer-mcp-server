@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 
+from weather_pricer_mcp.retrieval.passages import DocsIndexError
+
 CORPUS_GLOBS = ("README.md", "docs/architecture.md", "docs/decisions/*.md", "docs/specs/*.md")
 """The pricer repository's files in the corpus; globs are not recursive."""
 
@@ -44,7 +46,15 @@ def collect_corpus(repo: Path) -> list[CorpusFile]:
 
     Returns:
         The files, sorted by source, ``methods.md`` last.
+
+    Raises:
+        DocsIndexError: ``repo`` is not a directory or has no ``README.md`` (not the pricer
+            repository), so an index of ``methods.md`` alone is never built by mistake.
     """
+    if not repo.is_dir():
+        raise DocsIndexError(f"pricer repository not found: {repo} is not a directory")
+    if not (repo / "README.md").is_file():
+        raise DocsIndexError(f"{repo} has no README.md: is it the pricer repository?")
     paths = {p for pattern in CORPUS_GLOBS for p in repo.glob(pattern) if p.is_file()}
     sources = sorted(p.relative_to(repo).as_posix() for p in paths)
     corpus = [_corpus_file(s, (repo / s).read_bytes()) for s in sources if s not in EXCLUDED]
