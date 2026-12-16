@@ -11,64 +11,26 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
-import httpx
 import pytest
 
-from eval_support import BASE_CASE, FIXTURES_DIR, REPO_ROOT, fixture_body
+from eval_support import BASE_CASE, FIXTURES_DIR, REPO_ROOT
 from ollama_support import (
+    AWS_VARS,
     DIGEST,
     MODEL,
     OLLAMA_URL,
     PRICER_URL,
     VERSION,
     FakeOllama,
+    Router,
     chat_reply,
     ollama_body,
+    route_httpx,
     timeout_of,
 )
 from weather_pricer_mcp.evals.__main__ import main, parse_args
 from weather_pricer_mcp.evals.runner import MODEL_MAX_TOKENS
-
-AWS_VARS = ("AWS_PROFILE", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_AWS_API_KEY", "AWS_SESSION_TOKEN")
-
-
-class Router:
-    """Routes /api/* to a fake Ollama and the rest to a fake pricer; records every request."""
-
-    def __init__(self, ollama: FakeOllama, *, pricer_up: bool = False) -> None:
-        self.ollama = ollama
-        self.pricer_up = pricer_up
-        self.requests: list[httpx.Request] = []
-
-    @property
-    def pricer_requests(self) -> list[httpx.Request]:
-        return [r for r in self.requests if not r.url.path.startswith("/api/")]
-
-    def handler(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        if request.url.path.startswith("/api/"):
-            return self.ollama.handler(request)
-        if self.pricer_up and request.url.path == "/cities":
-            return httpx.Response(200, json=fixture_body("cities"))
-        raise httpx.ConnectError("connection refused", request=request)
-
-
-def _route_httpx(monkeypatch: pytest.MonkeyPatch, router: Router) -> None:
-    """Gives every httpx client without an explicit transport the router's MockTransport."""
-    transport = httpx.MockTransport(router.handler)
-
-    def patched(original: Callable[..., None]) -> Callable[..., None]:
-        def init(self: Any, *args: Any, **kwargs: Any) -> None:
-            if kwargs.get("transport") is None:
-                kwargs["transport"] = transport
-            original(self, *args, **kwargs)
-
-        return init
-
-    monkeypatch.setattr(httpx.Client, "__init__", patched(httpx.Client.__init__))
-    monkeypatch.setattr(httpx.AsyncClient, "__init__", patched(httpx.AsyncClient.__init__))
 
 
 @pytest.fixture
@@ -150,7 +112,7 @@ def test_cli_ollama_without_no_judge_exits_1_before_any_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     router = Router(FakeOllama())
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_ollama_argv(tmp_path))
 
@@ -181,7 +143,7 @@ def test_cli_ollama_preflight_failure_exits_1_before_pricer_check_naming_the_fix
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     router = Router(fake(), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_ollama_argv(tmp_path, "--no-judge"))
 
@@ -200,7 +162,7 @@ def test_cli_ollama_preflight_runs_before_the_pricer_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     router = Router(FakeOllama(), pricer_up=False)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_ollama_argv(tmp_path, "--no-judge"))
 
@@ -236,7 +198,7 @@ def test_cli_ollama_url_is_flag_then_ollama_host_then_default(
     if ollama_host is not None:
         monkeypatch.setenv("OLLAMA_HOST", ollama_host)
     router = Router(FakeOllama(unreachable=True))
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_ollama_argv(tmp_path, "--no-judge", url=flag))
 
@@ -254,7 +216,7 @@ def test_cli_ollama_no_judge_run_writes_summary_with_local_metadata(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     router = Router(FakeOllama(chat=[(200, chat_reply("London only."))]), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
     extra = ("--no-judge", "--seed", "7", "--num-ctx", "8192", "--request-timeout", "60")
 
     code = main(_ollama_argv(tmp_path, *extra))
@@ -431,7 +393,7 @@ def test_cli_repeats_0_exits_1_before_any_request(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     router = Router(FakeOllama(), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
     cases, prices = _files(tmp_path)
     argv = ["run", *provider_args, "--model", MODEL, "--cases", str(cases)]
     argv += ["--prices", str(prices), "--out", str(tmp_path / "out")]
