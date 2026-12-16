@@ -78,6 +78,13 @@ Out:
 3. **Test edit approved:** dropping the self-comparison assert in
    `tests/evals/test_eval_agent_report.py`, and the import lines of the tests that use the moved
    helpers.
+4. **Ollama run defaults** (planner question, owner 2026-12-16): the agent command also imported
+   five constants and `ollama_url` from the evals CLI, so the "no import" criterion needed them
+   moved too: the constants go to `evals/ollama.py` (re-exported by the evals CLI), `ollama_url`
+   is imported from its spec 005 module.
+5. **Rename at the call sites** (planner question, owner 2026-12-16): `_route_httpx` becomes
+   `route_httpx` at all 19 calls; the old definitions in `test_eval_ollama_cli.py` are deleted
+   and `tests/agent/conftest.py`'s docstring updated.
 
 ## Open questions
 - None.

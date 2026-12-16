@@ -20,6 +20,13 @@
 
 ### Changed
 - `ollama_url` moved to `weather_pricer_mcp.ollama_url` (still importable from the evals CLI).
+- Agent guard (spec 006): when `first_month` or `last_month` is not `YYYY-MM` (e.g. `"01"`), the
+  months difference ends with "first_month and last_month must be YYYY-MM"; a wrong window in
+  the right format keeps its message.
+- `check_pricer_and_read_methods` moved to `weather_pricer_mcp.pricer_check`, and the Ollama run
+  defaults (`DEFAULT_SEED`, `DEFAULT_NUM_CTX`, `DEFAULT_REQUEST_TIMEOUT_S`,
+  `OLLAMA_PREFLIGHT_TIMEOUT_S`, `OLLAMA_EFFORT`) to `weather_pricer_mcp.evals.ollama`; all still
+  importable from the evals CLI. The agent command no longer imports the evals CLI.
 
 ### Fixed
 - Agent plan step (spec 004 amendment B): on the local 4B model the plan call thought for over
