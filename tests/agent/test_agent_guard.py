@@ -341,3 +341,62 @@ def test_check_call_search_docs_is_never_checked(plan: dict[str, Any]) -> None:
     # Spec 005: the agent's guard never checks search_docs, whatever its arguments.
     arguments = {"query": "London January 2024 strike 400", "top_k": 4, "city": "paris"}
     assert _check(plan, "search_docs", arguments) == []
+
+
+# Spec 006 "month hint": a month that is not YYYY-MM gets a hint with no digits in it.
+MONTH_FORMAT_HINT = "; first_month and last_month must be YYYY-MM"
+
+
+def test_check_call_month_not_yyyy_mm_adds_the_format_hint() -> None:
+    arguments = {**PRICE_TOOL_ARGS, "first_month": "01", "last_month": "01"}
+
+    assert _check(EXAMPLE_PLAN, "price_contract", arguments) == [
+        "months: the plan says 01..01; the call asks 01..01; "
+        "first_month and last_month must be YYYY-MM"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first_month", "last_month"),
+    [(None, "2024-01"), ("2024-01", 202401)],
+    ids=["first-month-none", "last-month-int"],
+)
+def test_check_call_missing_or_int_month_ends_with_the_format_hint(
+    first_month: Any, last_month: Any
+) -> None:
+    arguments = {**PRICE_TOOL_ARGS, "first_month": first_month, "last_month": last_month}
+
+    (difference,) = _check(EXAMPLE_PLAN, "price_contract", arguments)
+
+    assert difference.startswith("months:")
+    assert difference.endswith(MONTH_FORMAT_HINT)
+
+
+def test_check_call_yyyy_mm_wrong_window_keeps_message_without_hint() -> None:
+    # Guard rail: a well-formed but wrong window keeps today's message exactly.
+    assert _check(EXAMPLE_PLAN, "price_contract", JAN_MAR_ARGS) == [JAN_MAR_DIFFERENCE]
+    assert "YYYY-MM" not in JAN_MAR_DIFFERENCE
+
+
+def test_check_call_month_format_hint_has_no_digit() -> None:
+    # Spec 004: the guard adds no new numbers; the hint is what follows today's message.
+    arguments = {**PRICE_TOOL_ARGS, "first_month": "01", "last_month": "01"}
+    today = "months: the plan says 01..01; the call asks 01..01"
+
+    (difference,) = _check(EXAMPLE_PLAN, "price_contract", arguments)
+
+    assert difference.startswith(today)
+    hint = difference.removeprefix(today)
+    assert hint != ""
+    assert not any(c.isdigit() for c in hint), hint
+
+
+@pytest.mark.parametrize(
+    "month", ["2024-0²", "２０２４-01", "2024-1", "2024/01", "", 202401, None], ids=repr
+)
+def test_check_call_malformed_month_gets_the_format_hint_never_an_exception(month: Any) -> None:
+    differences = _check(EXAMPLE_PLAN, "price_contract", {**PRICE_TOOL_ARGS, "first_month": month})
+
+    assert len(differences) == 1, differences
+    assert differences[0].startswith("months:")
+    assert differences[0].endswith(MONTH_FORMAT_HINT)
