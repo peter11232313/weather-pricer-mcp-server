@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-17_
 
 ## Done
 - Repository created and scaffolded (made public on GitHub 2026-12-11): working rules (AGENTS.md, CLAUDE.md, Python
@@ -67,7 +67,7 @@ _Last updated: 2026-12-16_
   - 918 tests; ruff, format and mypy green; mid-way and final reviews PASS, SHOULDs taken; all
     12 acceptance criteria ticked.
 
-- **Spec 006 — spec 004 cleanups** (PR #12, open, 2026-12-16):
+- **Spec 006 — spec 004 cleanups** (merged, PR #12, 2026-12-17):
   the pricer check moved to `weather_pricer_mcp.pricer_check` and the Ollama run defaults to
   `evals.ollama` (both re-exported), so the agent command no longer imports the evals CLI; the
   guard's months difference adds "first_month and last_month must be YYYY-MM" when a month is
