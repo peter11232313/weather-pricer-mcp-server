@@ -49,25 +49,25 @@ Out:
   (ASCII digits only, so `"２０２４-01"` gets the hint), including a missing month or a number.
 
 ## Acceptance criteria
-- [ ] **Pricer check moved.** `weather_pricer_mcp.pricer_check.check_pricer_and_read_methods`
+- [x] **Pricer check moved.** `weather_pricer_mcp.pricer_check.check_pricer_and_read_methods`
   exists with today's behaviour and docstring. `weather_pricer_mcp.evals.__main__` still exposes
   the same object (`is`). `agent/__main__.py` no longer imports `weather_pricer_mcp.evals.__main__`;
   a test checks this from the module's source. Existing tests of the pricer check pass unchanged.
-- [ ] **Month hint.** Given the plan `["01"]`, when a `price_contract` call sends
+- [x] **Month hint.** Given the plan `["01"]`, when a `price_contract` call sends
   `first_month="01"` and `last_month="01"`, then the guard returns exactly
   `months: the plan says 01..01; the call asks 01..01; first_month and last_month must be YYYY-MM`.
   The same hint appears for `first_month=None` and for `last_month=202401` (an int). A
   `YYYY-MM` window that differs from the plan gives today's message with no hint. The hint has
   no digit (checked).
-- [ ] **Malformed months.** Every value in the existing malformed-month test (`"2024-0²"`,
+- [x] **Malformed months.** Every value in the existing malformed-month test (`"2024-0²"`,
   `"２０２４-01"`, `"2024-1"`, `"2024/01"`, `""`, `202401`, `None`) gets the hint, and the guard
   still never raises.
-- [ ] **Self-comparison dropped.** The assert is gone; the test keeps its other three asserts.
-- [ ] **Helpers moved.** `Router`, `route_httpx` and `AWS_VARS` live in
+- [x] **Self-comparison dropped.** The assert is gone; the test keeps its other three asserts.
+- [x] **Helpers moved.** `Router`, `route_httpx` and `AWS_VARS` live in
   `tests/evals/ollama_support.py`. No test module imports from another `test_*` module (a test
   scans `tests/` for `from test_` and `import test_`). The spec 003 CLI tests that used them
   still pass unchanged apart from the import line.
-- [ ] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no
+- [x] Merge gate: `ruff check`, `ruff format --check`, `mypy` and `pytest` green with no
   network; CHANGELOG (Changed: the guard hint; the pricer check's new home), PROGRESS and
   DEVELOPMENT-LOG updated. README changes only if it names the guard's message.
 
