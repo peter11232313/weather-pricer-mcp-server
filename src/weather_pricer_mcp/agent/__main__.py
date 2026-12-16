@@ -15,20 +15,21 @@ import anyio
 
 from weather_pricer_mcp.client import HttpPricerClient
 from weather_pricer_mcp.config import Settings
-from weather_pricer_mcp.evals.__main__ import (
+from weather_pricer_mcp.evals.cases import Case
+from weather_pricer_mcp.evals.errors import EvalError
+from weather_pricer_mcp.evals.model import response_text
+from weather_pricer_mcp.evals.ollama import (
     DEFAULT_NUM_CTX,
     DEFAULT_REQUEST_TIMEOUT_S,
     DEFAULT_SEED,
     OLLAMA_EFFORT,
     OLLAMA_PREFLIGHT_TIMEOUT_S,
-    check_pricer_and_read_methods,
-    ollama_url,
+    OllamaModelClient,
+    ollama_preflight,
 )
-from weather_pricer_mcp.evals.cases import Case
-from weather_pricer_mcp.evals.errors import EvalError
-from weather_pricer_mcp.evals.model import response_text
-from weather_pricer_mcp.evals.ollama import OllamaModelClient, ollama_preflight
 from weather_pricer_mcp.evals.transcript import Transcript
+from weather_pricer_mcp.ollama_url import ollama_url
+from weather_pricer_mcp.pricer_check import check_pricer_and_read_methods
 from weather_pricer_mcp.server import build_server
 
 DEFAULT_LOCAL_MODEL = "qwen3.5:4b"
