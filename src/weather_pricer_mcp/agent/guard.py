@@ -3,7 +3,8 @@
 A difference is ``"<term>: the plan says <value>; the call asks <value>"``. Values are shown
 exactly, never rounded or formatted as money, so the guard adds no new numbers; a planned whole
 number is shown without ``.0``, and a call value of the wrong type is quoted (``"400"``), so the
-model can see what differs.
+model can see what differs. When a month is not ``YYYY-MM`` (e.g. ``"01"``), the months
+difference ends with `MONTH_FORMAT_HINT`, which has no digit (spec 006).
 """
 
 import json
@@ -20,6 +21,10 @@ _BACKTEST_SEASONS = ("first_season_year",)
 (spec 004 decision 7)."""
 
 _NONE = "none"
+
+MONTH_FORMAT_HINT = "first_month and last_month must be YYYY-MM"
+"""Added to a months difference when either month is not ``YYYY-MM`` (spec 006): the plan's
+``01..01`` and a call's ``01..01`` would otherwise read as no difference."""
 
 
 def _difference(term: str, planned: object, asked: object) -> str:
@@ -90,7 +95,10 @@ def check_call(plan: Plan, tool_name: str, arguments: dict[str, Any]) -> list[st
         if not _months_match(plan.months, first, last):
             planned = f"{plan.months[0]}..{plan.months[-1]}"
             window = "..".join(m if isinstance(m, str) else _shown(m) for m in (first, last))
-            differences.append(f"months: the plan says {planned}; the call asks {window}")
+            difference = f"months: the plan says {planned}; the call asks {window}"
+            if _month_index(first) is None or _month_index(last) is None:
+                difference += f"; {MONTH_FORMAT_HINT}"
+            differences.append(difference)
     for term in ("strike_hdd_deg_c", "tick_gbp_per_deg_c"):
         planned_number: float | None = getattr(plan, term)
         if planned_number is not None and not _number_equal(planned_number, arguments.get(term)):
