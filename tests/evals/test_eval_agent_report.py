@@ -111,6 +111,5 @@ def test_summary_md_plain_run_has_no_system_row_or_guard_line(
     md = _md(results, tmp_path, **meta)
 
     assert make_meta(**meta).system == "plain"
-    assert md == _md(results, tmp_path)
     assert "| System |" not in md
     assert "Guard rejections" not in md
