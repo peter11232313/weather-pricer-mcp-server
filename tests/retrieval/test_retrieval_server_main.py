@@ -21,7 +21,7 @@ from mcp.server.mcpserver import MCPServer
 
 pytest.importorskip("llama_index.core")
 
-from ollama_support import PRICER_URL, FakeOllama, Router, route_httpx  # noqa: E402  # noqa: E402
+from ollama_support import PRICER_URL, FakeOllama, Router, route_httpx  # noqa: E402
 from retrieval.index_support import FakeOllamaEmbed, build_fixture_index  # noqa: E402
 from retrieval.retrieval_support import DECISION, HASH_MODEL  # noqa: E402
 

@@ -18,7 +18,7 @@ import pytest
 
 pytest.importorskip("llama_index.core")
 
-from ollama_support import (  # noqa: E402  # noqa: E402
+from ollama_support import (  # noqa: E402
     AWS_VARS,
     MODEL,
     OLLAMA_URL,
