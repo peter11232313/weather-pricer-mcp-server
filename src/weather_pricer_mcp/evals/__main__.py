@@ -36,10 +36,25 @@ from weather_pricer_mcp.evals.errors import EvalConfigError, EvalError
 from weather_pricer_mcp.evals.graders import GRADER_VERSION, case_passed, grade_all
 from weather_pricer_mcp.evals.judge import JUDGE_EFFORT, JUDGE_PROMPT, JudgeResult, judge
 from weather_pricer_mcp.evals.model import ModelClient
+from weather_pricer_mcp.evals.ollama import (  # the run defaults: re-exported (moved, spec 006)
+    DEFAULT_NUM_CTX as DEFAULT_NUM_CTX,
+)
 from weather_pricer_mcp.evals.ollama import (
     DEFAULT_OLLAMA_URL,
     OllamaModelClient,
     ollama_preflight,
+)
+from weather_pricer_mcp.evals.ollama import (
+    DEFAULT_REQUEST_TIMEOUT_S as DEFAULT_REQUEST_TIMEOUT_S,
+)
+from weather_pricer_mcp.evals.ollama import (
+    DEFAULT_SEED as DEFAULT_SEED,
+)
+from weather_pricer_mcp.evals.ollama import (
+    OLLAMA_EFFORT as OLLAMA_EFFORT,
+)
+from weather_pricer_mcp.evals.ollama import (
+    OLLAMA_PREFLIGHT_TIMEOUT_S as OLLAMA_PREFLIGHT_TIMEOUT_S,
 )
 from weather_pricer_mcp.evals.report import (
     CaseResult,
@@ -69,15 +84,6 @@ line."""
 DEFAULT_MODEL = "anthropic.claude-sonnet-5-5"
 DEFAULT_JUDGE = "anthropic.claude-opus-5-5"
 DEFAULT_EFFORT = "medium"
-DEFAULT_SEED = 42
-"""Spec 003 decision 3."""
-DEFAULT_NUM_CTX = 32768
-"""Spec 003 decision 6: the default context is too short for the tool results."""
-DEFAULT_REQUEST_TIMEOUT_S = 1800
-"""Spec 003 decision 7: a turn took up to 686 s on the owner's CPU."""
-OLLAMA_PREFLIGHT_TIMEOUT_S = 30.0
-OLLAMA_EFFORT = "n/a (ollama)"
-"""Ollama has no effort setting; recorded instead of the unused ``--effort``."""
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
