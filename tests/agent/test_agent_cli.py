@@ -16,8 +16,16 @@ import pytest
 
 from agent.agent_support import EXAMPLE_PLAN, JAN_MAR_ARGS
 from eval_support import BASE_CASE
-from ollama_support import MODEL, OLLAMA_URL, PRICER_URL, FakeOllama, chat_reply, tool_call_reply
-from test_eval_ollama_cli import Router, _route_httpx
+from ollama_support import (
+    MODEL,
+    OLLAMA_URL,
+    PRICER_URL,
+    FakeOllama,
+    Router,
+    chat_reply,
+    route_httpx,
+    tool_call_reply,
+)
 
 pytest.importorskip("langgraph")
 
@@ -63,7 +71,7 @@ def test_cli_run_system_agent_ollama_sends_the_plan_schema_as_format_then_tools(
     from weather_pricer_mcp.evals.__main__ import main
 
     router = Router(FakeOllama(chat=_agent_chat()), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_run_argv(tmp_path))
 
@@ -83,7 +91,7 @@ def test_cli_run_system_agent_ollama_plan_body_sends_think_false_act_bodies_none
     from weather_pricer_mcp.evals.__main__ import main
 
     router = Router(FakeOllama(chat=_agent_chat()), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_run_argv(tmp_path))
 
@@ -101,7 +109,7 @@ def test_cli_run_system_agent_ollama_guard_rejection_never_reaches_the_pricer(
     from weather_pricer_mcp.evals.__main__ import main
 
     router = Router(FakeOllama(chat=_agent_chat()), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_run_argv(tmp_path))
 
@@ -121,7 +129,7 @@ def test_cli_run_system_agent_writes_summary_with_system_and_guard_count(
     from weather_pricer_mcp.evals.__main__ import main
 
     router = Router(FakeOllama(chat=_agent_chat()), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_run_argv(tmp_path))
 
@@ -164,7 +172,7 @@ def test_agent_main_ollama_or_pricer_down_exits_1_with_the_reason_before_any_cha
     from weather_pricer_mcp.agent.__main__ import main
 
     router = Router(fake(), pricer_up=pricer_up)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_agent_argv())
 
@@ -182,7 +190,7 @@ def test_agent_main_prints_the_plan_each_call_and_the_answer(
     from weather_pricer_mcp.agent.__main__ import main
 
     router = Router(FakeOllama(chat=_agent_chat()), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_agent_argv())
 

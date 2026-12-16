@@ -23,6 +23,17 @@ from weather_pricer_mcp.ollama_url import DEFAULT_OLLAMA_URL as DEFAULT_OLLAMA_U
 OLLAMA_TEMPERATURE = 0
 """Spec 003 decision 3: greedy sampling plus a fixed seed, for repeatable local runs."""
 
+# Run defaults for the evals and agent commands (moved from ``evals/__main__.py``, spec 006).
+DEFAULT_SEED = 42
+"""Spec 003 decision 3."""
+DEFAULT_NUM_CTX = 32768
+"""Spec 003 decision 6: the default context is too short for the tool results."""
+DEFAULT_REQUEST_TIMEOUT_S = 1800
+"""Spec 003 decision 7: a turn took up to 686 s on the owner's CPU."""
+OLLAMA_PREFLIGHT_TIMEOUT_S = 30.0
+OLLAMA_EFFORT = "n/a (ollama)"
+"""Ollama has no effort setting; recorded instead of the unused ``--effort``."""
+
 
 @dataclass(frozen=True)
 class OllamaInfo:

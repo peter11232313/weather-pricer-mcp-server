@@ -67,12 +67,17 @@ _Last updated: 2026-12-16_
   - 918 tests; ruff, format and mypy green; mid-way and final reviews PASS, SHOULDs taken; all
     12 acceptance criteria ticked.
 
+- **Spec 006 — spec 004 cleanups** (PR #12, open, 2026-12-16):
+  the pricer check moved to `weather_pricer_mcp.pricer_check` and the Ollama run defaults to
+  `evals.ollama` (both re-exported), so the agent command no longer imports the evals CLI; the
+  guard's months difference adds "first_month and last_month must be YYYY-MM" when a month is
+  not `YYYY-MM`; test helpers moved to `ollama_support` with a layout test against cross-test
+  imports; a self-comparison assert dropped. 948 tests; review PASS, its SHOULD taken.
+
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
-1. Spec 004 deferred cleanups: move the pricer check out of `evals/__main__.py` into a shared
-   module (the Ollama URL moved in spec 005); test-style nits (DEVELOPMENT-LOG 5.9); the guard's
-   month message should say the month must be `YYYY-MM` when the call sends `"01"` (5.11); if
-   the agent is ever served, move the tool loop out of `evals/` (production code should not
-   depend on the test harness).
+1. If the agent is ever served, move the tool loop out of `evals/` (production code should not
+   depend on the test harness); `pricer_check` would then also need its own error type instead
+   of `EvalConfigError`.
 2. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
    date range) fail traceability; decide whether to exempt simple date spans.
 3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).

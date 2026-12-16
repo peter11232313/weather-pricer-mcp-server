@@ -1,5 +1,5 @@
-"""Makes the eval test helpers in tests/evals/ (`eval_support`, `ollama_support`, the spec 003
-CLI test's `Router`) importable from tests/agent/, as pytest's rootdir-relative imports do for
+"""Makes the eval test helpers in tests/evals/ (`eval_support`, and `ollama_support` with its
+`Router`) importable from tests/agent/, as pytest's rootdir-relative imports do for
 tests/evals/ itself."""
 
 import sys

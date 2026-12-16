@@ -19,11 +19,14 @@ import pytest
 pytest.importorskip("llama_index.core")
 
 from ollama_support import (  # noqa: E402
+    AWS_VARS,
     MODEL,
     OLLAMA_URL,
     PRICER_URL,
     FakeOllama,
+    Router,
     chat_reply,
+    route_httpx,
     tool_call_reply,
 )
 from retrieval.index_support import (  # noqa: E402
@@ -33,7 +36,6 @@ from retrieval.index_support import (  # noqa: E402
     build_fixture_index,
 )
 from retrieval.retrieval_support import DECISION, HASH_MODEL, HashEmbedding  # noqa: E402
-from test_eval_ollama_cli import AWS_VARS, Router, _route_httpx  # noqa: E402
 
 QUERY = "settlement station nearest grid cell"
 ANSWER = (
@@ -141,7 +143,7 @@ def test_cli_run_docs_index_offline_calls_search_docs_and_passes_retrieval(
     fake = FakeOllamaEmbed()
     main = _patched_main(monkeypatch, fake)
     router = Router(FakeOllama(chat=_chat(system)), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_argv(tmp_path, system, index_dir, "--embed-model", HASH_MODEL))
 
@@ -166,7 +168,7 @@ def test_cli_run_docs_index_summary_names_the_manifests_commit_and_model(
     if system == "agent":
         pytest.importorskip("langgraph")
     main = _patched_main(monkeypatch, FakeOllamaEmbed())
-    _route_httpx(monkeypatch, Router(FakeOllama(chat=_chat(system)), pricer_up=True))
+    route_httpx(monkeypatch, Router(FakeOllama(chat=_chat(system)), pricer_up=True))
 
     code = main(_argv(tmp_path, system, index_dir, "--embed-model", HASH_MODEL))
 
@@ -182,7 +184,7 @@ def test_cli_run_embed_model_from_env_when_no_flag(
     monkeypatch.setenv("WEATHER_PRICER_EMBED_MODEL", HASH_MODEL)
     fake = FakeOllamaEmbed()
     main = _patched_main(monkeypatch, fake)
-    _route_httpx(monkeypatch, Router(FakeOllama(chat=_chat("plain")), pricer_up=True))
+    route_httpx(monkeypatch, Router(FakeOllama(chat=_chat("plain")), pricer_up=True))
 
     code = main(_argv(tmp_path, "plain", index_dir))
 
@@ -199,7 +201,7 @@ def test_cli_run_docs_index_of_another_model_exits_1_before_any_ollama_request(
 ) -> None:
     main = _patched_main(monkeypatch, FakeOllamaEmbed())
     router = Router(FakeOllama(chat=_chat("plain")), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
 
     code = main(_argv(tmp_path, "plain", index_dir, "--embed-model", "nomic-embed-text"))
 
@@ -218,7 +220,7 @@ def test_cli_run_missing_docs_index_exits_1_naming_it(
 ) -> None:
     main = _patched_main(monkeypatch, FakeOllamaEmbed())
     router = Router(FakeOllama(chat=_chat("plain")), pricer_up=True)
-    _route_httpx(monkeypatch, router)
+    route_httpx(monkeypatch, router)
     missing = tmp_path / "no-such-index"
 
     code = main(_argv(tmp_path, "plain", missing, "--embed-model", HASH_MODEL))
@@ -241,7 +243,7 @@ def test_cli_run_corrupt_docs_index_manifest_exits_1_naming_the_manifest(
     shutil.copytree(index_dir, broken)
     (broken / "manifest.json").write_text("[]", encoding="utf-8")
     main = _patched_main(monkeypatch, FakeOllamaEmbed())
-    _route_httpx(monkeypatch, Router(FakeOllama(chat=_chat("plain")), pricer_up=True))
+    route_httpx(monkeypatch, Router(FakeOllama(chat=_chat("plain")), pricer_up=True))
 
     code = main(_argv(tmp_path, "plain", broken, "--embed-model", HASH_MODEL))
 

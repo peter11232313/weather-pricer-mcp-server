@@ -1,14 +1,16 @@
 """Shared helpers for the spec 003 tests: a fake Ollama behind `httpx.MockTransport`.
 
 It answers GET /api/version, GET /api/tags and POST /api/show from the recorded fixtures in
-tests/fixtures/ollama/, and POST /api/chat from a script. No network.
+tests/fixtures/ollama/, and POST /api/chat from a script. `Router` and `route_httpx` send every
+httpx client to it and to a fake pricer (moved from the spec 003 CLI test, spec 006). No network.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx
+import pytest
 
 from eval_support import fixture_body
 
@@ -110,3 +112,44 @@ def timeout_of(request: httpx.Request) -> dict[str, float | None]:
     """The httpx timeouts a request was sent with (``connect``, ``read``, ``write``, ``pool``)."""
     timeouts: dict[str, float | None] = request.extensions["timeout"]
     return timeouts
+
+
+AWS_VARS = ("AWS_PROFILE", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_AWS_API_KEY", "AWS_SESSION_TOKEN")
+"""AWS credential variables a local run must not need (cleared by the CLI tests)."""
+
+
+class Router:
+    """Routes /api/* to a fake Ollama and the rest to a fake pricer; records every request."""
+
+    def __init__(self, ollama: FakeOllama, *, pricer_up: bool = False) -> None:
+        self.ollama = ollama
+        self.pricer_up = pricer_up
+        self.requests: list[httpx.Request] = []
+
+    @property
+    def pricer_requests(self) -> list[httpx.Request]:
+        return [r for r in self.requests if not r.url.path.startswith("/api/")]
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.url.path.startswith("/api/"):
+            return self.ollama.handler(request)
+        if self.pricer_up and request.url.path == "/cities":
+            return httpx.Response(200, json=fixture_body("cities"))
+        raise httpx.ConnectError("connection refused", request=request)
+
+
+def route_httpx(monkeypatch: pytest.MonkeyPatch, router: Router) -> None:
+    """Gives every httpx client without an explicit transport the router's MockTransport."""
+    transport = httpx.MockTransport(router.handler)
+
+    def patched(original: Callable[..., None]) -> Callable[..., None]:
+        def init(self: Any, *args: Any, **kwargs: Any) -> None:
+            if kwargs.get("transport") is None:
+                kwargs["transport"] = transport
+            original(self, *args, **kwargs)
+
+        return init
+
+    monkeypatch.setattr(httpx.Client, "__init__", patched(httpx.Client.__init__))
+    monkeypatch.setattr(httpx.AsyncClient, "__init__", patched(httpx.AsyncClient.__init__))

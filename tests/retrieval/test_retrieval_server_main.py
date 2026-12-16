@@ -21,10 +21,9 @@ from mcp.server.mcpserver import MCPServer
 
 pytest.importorskip("llama_index.core")
 
-from ollama_support import PRICER_URL, FakeOllama  # noqa: E402
+from ollama_support import PRICER_URL, FakeOllama, Router, route_httpx  # noqa: E402
 from retrieval.index_support import FakeOllamaEmbed, build_fixture_index  # noqa: E402
 from retrieval.retrieval_support import DECISION, HASH_MODEL  # noqa: E402
-from test_eval_ollama_cli import Router, _route_httpx  # noqa: E402
 
 FOUR_TOOLS = {"list_cities", "price_contract", "run_backtest", "describe_methods"}
 FIVE_TOOLS = FOUR_TOOLS | {"search_docs"}
@@ -54,7 +53,7 @@ class Started:
         self.runs: list[tuple[MCPServer, tuple[Any, ...], dict[str, Any]]] = []
         self.embed = FakeOllamaEmbed()
         self.router = Router(FakeOllama(), pricer_up=True)
-        _route_httpx(monkeypatch, self.router)
+        route_httpx(monkeypatch, self.router)
 
         def run(server: MCPServer, *args: Any, **kwargs: Any) -> None:
             self.runs.append((server, args, kwargs))

@@ -20,8 +20,6 @@ from types import ModuleType
 from typing import Any
 
 import anyio
-from mcp.client import Client
-from mcp.types import TextContent
 
 from weather_pricer_mcp.client import HttpPricerClient
 from weather_pricer_mcp.config import Settings
@@ -38,10 +36,25 @@ from weather_pricer_mcp.evals.errors import EvalConfigError, EvalError
 from weather_pricer_mcp.evals.graders import GRADER_VERSION, case_passed, grade_all
 from weather_pricer_mcp.evals.judge import JUDGE_EFFORT, JUDGE_PROMPT, JudgeResult, judge
 from weather_pricer_mcp.evals.model import ModelClient
+from weather_pricer_mcp.evals.ollama import (  # the run defaults: re-exported (moved, spec 006)
+    DEFAULT_NUM_CTX as DEFAULT_NUM_CTX,
+)
 from weather_pricer_mcp.evals.ollama import (
     DEFAULT_OLLAMA_URL,
     OllamaModelClient,
     ollama_preflight,
+)
+from weather_pricer_mcp.evals.ollama import (
+    DEFAULT_REQUEST_TIMEOUT_S as DEFAULT_REQUEST_TIMEOUT_S,
+)
+from weather_pricer_mcp.evals.ollama import (
+    DEFAULT_SEED as DEFAULT_SEED,
+)
+from weather_pricer_mcp.evals.ollama import (
+    OLLAMA_EFFORT as OLLAMA_EFFORT,
+)
+from weather_pricer_mcp.evals.ollama import (
+    OLLAMA_PREFLIGHT_TIMEOUT_S as OLLAMA_PREFLIGHT_TIMEOUT_S,
 )
 from weather_pricer_mcp.evals.report import (
     CaseResult,
@@ -55,9 +68,11 @@ from weather_pricer_mcp.evals.report import (
 from weather_pricer_mcp.evals.runner import MAX_TOOL_CALLS, CaseRunner, run_all, run_case
 from weather_pricer_mcp.evals.transcript import Outcome, Transcript
 from weather_pricer_mcp.ollama_url import ollama_url as ollama_url  # re-export (moved, spec 005)
+from weather_pricer_mcp.pricer_check import (  # re-export (moved, spec 006)
+    check_pricer_and_read_methods as check_pricer_and_read_methods,
+)
 from weather_pricer_mcp.retrieval.ollama_embed import DEFAULT_EMBED_MODEL, make_embedder
 from weather_pricer_mcp.retrieval.passages import DocsIndexError, DocsSearch
-from weather_pricer_mcp.server import build_server
 from weather_pricer_mcp.tools import read_methods_text
 
 RAW_TRANSCRIPTS = "raw-transcripts.jsonl"
@@ -69,15 +84,6 @@ line."""
 DEFAULT_MODEL = "anthropic.claude-sonnet-5-5"
 DEFAULT_JUDGE = "anthropic.claude-opus-5-5"
 DEFAULT_EFFORT = "medium"
-DEFAULT_SEED = 42
-"""Spec 003 decision 3."""
-DEFAULT_NUM_CTX = 32768
-"""Spec 003 decision 6: the default context is too short for the tool results."""
-DEFAULT_REQUEST_TIMEOUT_S = 1800
-"""Spec 003 decision 7: a turn took up to 686 s on the owner's CPU."""
-OLLAMA_PREFLIGHT_TIMEOUT_S = 30.0
-OLLAMA_EFFORT = "n/a (ollama)"
-"""Ollama has no effort setting; recorded instead of the unused ``--effort``."""
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -179,33 +185,6 @@ def _server_sha() -> str:
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-async def check_pricer_and_read_methods(settings: Settings) -> str:
-    """Checks the pricer answers (``list_cities``) and returns the methods text.
-
-    Args:
-        settings: Where the pricer is (``PRICER_URL``).
-
-    Returns:
-        The ``describe_methods`` text.
-
-    Raises:
-        EvalConfigError: The pricer is not reachable or answers with an error.
-    """
-    # Raised after the client closes: inside it, the MCP task group would wrap the error.
-    try:
-        async with Client(build_server(HttpPricerClient(settings))) as mcp:
-            cities = await mcp.call_tool("list_cities", {})
-            result = await mcp.call_tool("describe_methods", {})
-    except Exception as e:  # noqa: BLE001 - any failure here means the run cannot start
-        raise EvalConfigError(
-            f"pricer check failed at PRICER_URL={settings.pricer_url}: {e}"
-        ) from e
-    if cities.is_error:
-        text = " ".join(c.text for c in cities.content if isinstance(c, TextContent))
-        raise EvalConfigError(f"pricer not usable at PRICER_URL={settings.pricer_url}: {text}")
-    return "\n".join(c.text for c in result.content if isinstance(c, TextContent))
 
 
 def _progress_writer(raw: Path) -> Callable[[Transcript], None]:
