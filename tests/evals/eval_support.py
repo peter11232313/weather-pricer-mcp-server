@@ -134,7 +134,7 @@ def text_response(
 
 
 def tool_use_response(
-    *calls: tuple[str, str, dict[str, Any]], input_tokens: int = 100, output_tokens: int = 20
+    *calls: tuple[str, str, Any], input_tokens: int = 100, output_tokens: int = 20
 ) -> ModelResponse:
     """A tool-calling turn: thinking, a short text, then one tool_use block per (id, name, args)."""
     content: list[dict[str, Any]] = [
