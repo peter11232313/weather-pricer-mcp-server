@@ -293,11 +293,18 @@ SPAN_UNITS = {
 }
 """The words after a number that make it a date span, mapped to the unit (spec 007)."""
 
-_SPAN_UNIT_AFTER = re.compile(r"(?:\*\*)?[-\s]?([A-Za-z]+)")
+_SPAN_UNIT_AFTER = re.compile(r"(?:\*\*)?[- ]?([A-Za-z]+)(?![-A-Za-z])")
 
 
 def string_values(obj: Any) -> Iterator[str]:
-    """Every string in a JSON-like structure, depth first (dict values, not keys)."""
+    """Every string in a JSON-like structure, depth first.
+
+    Args:
+        obj: A JSON-like value, e.g. a tool's structured result or its arguments.
+
+    Yields:
+        The strings among dict values (not keys) and list items, bools and numbers skipped.
+    """
     if isinstance(obj, str):
         yield obj
     elif isinstance(obj, dict):
@@ -310,9 +317,10 @@ def string_values(obj: Any) -> Iterator[str]:
 
 def _parse_date(text: str) -> tuple[int, int, date | None] | None:
     """(year, month, day date or None for ``YYYY-MM``), or None when not a real date."""
-    if len(text) == len("YYYY-MM"):
-        return int(text[:4]), int(text[5:7]), None
     try:
+        if len(text) == len("YYYY-MM"):
+            month = date.fromisoformat(f"{text}-01")
+            return month.year, month.month, None
         day = date.fromisoformat(text)
     except ValueError:
         return None
@@ -362,7 +370,8 @@ def is_date_span(token: NumberToken, text: str, spans: Mapping[str, Collection[i
     """A plain integer followed by a span unit (`SPAN_UNITS`) whose value is one of ``spans``.
 
     The unit may follow after ``**``, one hyphen or one space ("34 years", "34-year",
-    "**34** years"). Currency, percentages, decimals and thousands separators never count.
+    "**34** years"), not inside a compound ("34 year-on-year"). Currency, percentages, decimals
+    and thousands separators never count.
 
     Args:
         token: A token from ``text``.

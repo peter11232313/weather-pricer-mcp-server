@@ -306,3 +306,17 @@ def test_is_date_span_thousands_separator_is_not_a_span() -> None:
     token = extract_numbers(text)[0]
 
     assert is_date_span(token, text, date_spans(["1991-01-01", "2024-12-31"])) is False
+
+
+@pytest.mark.parametrize("text", ["34 year-on-year", "34 years-ago", "34\nyears", "34  years"])
+def test_is_date_span_compound_word_or_other_separator_is_not_a_span(text: str) -> None:
+    from weather_pricer_mcp.evals.numbers import date_spans, extract_numbers, is_date_span
+
+    token = extract_numbers(text)[0]
+
+    assert is_date_span(token, text, date_spans(["1991-01-01", "2024-12-31"])) is False
+
+
+@pytest.mark.parametrize("dates", [["2024-13", "2024-01"], ["2024-02-31", "2024-01-01"]])
+def test_date_spans_impossible_dates_are_ignored(dates: list[str]) -> None:
+    assert _spans(dates) == {"year": set(), "month": set(), "day": set()}
