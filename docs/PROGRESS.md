@@ -74,7 +74,7 @@ _Last updated: 2026-12-18_
   not `YYYY-MM`; test helpers moved to `ollama_support` with a layout test against cross-test
   imports; a self-comparison assert dropped. 948 tests; review PASS, its SHOULD taken.
 
-- **Spec 007 — date spans in traceability** (branch `feat/007-date-span-numbers`, 2026-12-18):
+- **Spec 007 — date spans in traceability** (merged, PR #14, 2026-12-18):
   grader version 3 traces "34 years" and the like when the number is the span between two dates
   of one tool call (result or arguments, inclusive or exclusive); the question and prose tools
   give no dates; other arithmetic stays strict (DEVELOPMENT-LOG 8). 1,004 tests; review PASS,
