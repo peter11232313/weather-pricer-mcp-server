@@ -22,18 +22,22 @@ from weather_pricer_mcp.evals.cases import (
 from weather_pricer_mcp.evals.judge import PASS_SCORE, JudgeResult
 from weather_pricer_mcp.evals.numbers import (
     NumberToken,
+    date_spans,
+    dates_in,
     extract_numbers,
     has_negative_cue,
+    is_date_span,
     is_list_marker,
     is_small_count,
     is_year_in_date_context,
     matches,
     numeric_values,
     sentence_around,
+    string_values,
 )
 from weather_pricer_mcp.evals.transcript import Outcome, ToolCall, Transcript
 
-GRADER_VERSION = "2"
+GRADER_VERSION = "3"
 """Bump when a grader's rule changes: results graded by different versions do not compare."""
 
 DESCRIBE_METHODS = "describe_methods"
@@ -200,6 +204,19 @@ def traceable_values(transcript: Transcript, methods_text: str = "") -> list[int
 class _Exempt:
     plain: list[int | float | Decimal]
     currency: list[int | float | Decimal]
+    date_spans: dict[str, set[int]]
+
+
+def _call_date_spans(call: ToolCall) -> dict[str, set[int]]:
+    """Spans within the call's result dates and, separately, within its argument dates."""
+    result_dates = [d for v in string_values(call.result_structured) for d in dates_in(v)]
+    result_dates.extend(dates_in(call.result_text))
+    argument_dates = [d for v in string_values(call.arguments) for d in dates_in(v)]
+    spans: dict[str, set[int]] = {"year": set(), "month": set(), "day": set()}
+    for found in (date_spans(result_dates), date_spans(argument_dates)):
+        for unit, values in found.items():
+            spans[unit] |= values
+    return spans
 
 
 def _exempt_values(transcript: Transcript) -> _Exempt:
@@ -207,15 +224,21 @@ def _exempt_values(transcript: Transcript) -> _Exempt:
 
     Plain numbers: any question number or numeric argument. £ amounts: only £ figures in the
     question and the £ arguments (tick, cap), so "worth £400" is not excused by a strike of 400.
+    Date spans (spec 007): spans between two dates of one call's result, or of one call's
+    arguments; prose tools (`TEXT_ONLY_TOOLS`) and the question give none.
     """
     question = extract_numbers(transcript.question)
     plain: list[int | float | Decimal] = [t.value for t in question]
     currency: list[int | float | Decimal] = [t.value for t in question if t.currency]
+    spans: dict[str, set[int]] = {"year": set(), "month": set(), "day": set()}
     for call in transcript.tool_calls:
         plain.extend(numeric_values(call.arguments))
         for name in CURRENCY_ARGS:
             currency.extend(numeric_values(call.arguments.get(name)))
-    return _Exempt(plain, currency)
+        if call.name not in TEXT_ONLY_TOOLS:
+            for unit, values in _call_date_spans(call).items():
+                spans[unit] |= values
+    return _Exempt(plain, currency, spans)
 
 
 def _is_exempt(token: NumberToken, text: str, exempt: _Exempt) -> bool:
@@ -224,6 +247,7 @@ def _is_exempt(token: NumberToken, text: str, exempt: _Exempt) -> bool:
         is_year_in_date_context(token, text)
         or is_small_count(token, text)
         or is_list_marker(token, text)
+        or is_date_span(token, text, exempt.date_spans)
         or any(matches(token, v) for v in values)
     )
 
