@@ -166,7 +166,7 @@ def test_grade_all_runs_the_retrieval_grader_only_with_expect_sources(
     assert [r.name for r in results] == names
 
 
-def test_grader_version_is_2_for_spec_005() -> None:
+def test_grader_version_is_3_for_spec_007() -> None:
     from weather_pricer_mcp.evals.graders import GRADER_VERSION
 
-    assert GRADER_VERSION == "2"
+    assert GRADER_VERSION == "3"

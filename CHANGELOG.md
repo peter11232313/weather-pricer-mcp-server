@@ -19,6 +19,12 @@
   each: a direction, not a measured improvement.
 
 ### Changed
+- Graders (version 3, spec 007): traceability passes a whole number followed by year(s),
+  month(s) or day(s) when it is the span, inclusive or exclusive, between two dates of one tool
+  call's result or of its arguments ("approximately 34 years" for 1991-01-01 to 2024-12-31, the
+  `tu-cities` false negative). Dates in the question and in `describe_methods`/`search_docs`
+  give none; other arithmetic stays untraceable. Verdicts can change, so results graded by
+  version 2 do not compare; old reports are not re-graded.
 - `ollama_url` moved to `weather_pricer_mcp.ollama_url` (still importable from the evals CLI).
 - Agent guard (spec 006): when `first_month` or `last_month` is not `YYYY-MM` (e.g. `"01"`), the
   months difference ends with "first_month and last_month must be YYYY-MM"; a wrong window in
