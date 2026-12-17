@@ -24,6 +24,7 @@ from weather_pricer_mcp.evals.model import ModelClient, ModelRequest, response_t
 from weather_pricer_mcp.evals.runner import (
     MAX_TOOL_CALLS,
     MODEL_MAX_TOKENS,
+    block_arguments,
     call_tool,
     end_of_turn,
     mcp_tools_to_anthropic,
@@ -63,14 +64,15 @@ def act_system(instructions: str, plan: Plan) -> str:
     return f"{instructions}\n\n{ACT_PLAN_NOTE}\n{plan.model_dump_json()}"
 
 
-def _rejected(block: dict[str, Any], differences: list[str]) -> tuple[ToolCall, dict[str, Any]]:
+def _rejected(
+    block: dict[str, Any], arguments: dict[str, Any], differences: list[str]
+) -> tuple[ToolCall, dict[str, Any]]:
     """The record and error result for a call the guard stops (the MCP server is not called)."""
     text = rejection_text(differences)
-    arguments = block.get("input")
     record = ToolCall(
         id=str(block.get("id", "")),
         name=str(block.get("name", "")),
-        arguments=dict(arguments) if isinstance(arguments, dict) else {},
+        arguments=arguments,
         result_text=text,
         is_error=True,
         latency_s=0.0,
@@ -180,14 +182,12 @@ def build_graph(
         calls = list(state["calls"])
         results = []
         for block in state["pending"]:
-            arguments = block.get("input")
-            differences = check_call(
-                plan,
-                str(block.get("name", "")),
-                arguments if isinstance(arguments, dict) else {},
-            )
+            # Arguments that are not a JSON object skip the plan check: call_tool reports the
+            # format error, which is not a plan difference (spec 008).
+            arguments, error = block_arguments(block)
+            differences = [] if error else check_call(plan, str(block.get("name", "")), arguments)
             if differences:
-                record, result = _rejected(block, differences)
+                record, result = _rejected(block, arguments, differences)
             else:
                 record, result = await call_tool(mcp, block)
             calls.append(record)
