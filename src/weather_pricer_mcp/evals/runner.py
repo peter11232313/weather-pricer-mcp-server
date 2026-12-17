@@ -5,8 +5,9 @@ tool definitions) and its instructions as the system prompt. Assistant content g
 unchanged (thinking blocks included); all tool results for one turn go in one user message.
 """
 
+import json
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 from mcp.client import Client
@@ -73,6 +74,57 @@ def mcp_tools_to_anthropic(tools: Sequence[Tool]) -> list[dict[str, Any]]:
     ]
 
 
+ARGUMENTS_ERROR = "tool arguments must be a JSON object; got "
+"""Start of the error result for arguments that are not an object (spec 008)."""
+
+
+def _kind(value: Any, *, json_value: bool = False) -> str:
+    """How a non-object value is named in the error ("a list", "a number", JSON "an array")."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "a boolean"
+    if isinstance(value, int | float):
+        return "a number"
+    if isinstance(value, str):
+        return "a string"
+    if isinstance(value, list):
+        return "an array" if json_value else "a list"
+    return f"a {type(value).__name__}"
+
+
+def block_arguments(block: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """The arguments of a ``tool_use`` block, or why they are not usable (spec 008).
+
+    An object is used as is (copied); a missing or null ``input`` or a blank string means no
+    arguments; a string is parsed as JSON and used when it is an object (some back-ends send
+    arguments as a JSON string). Anything else is invalid.
+
+    Args:
+        block: The model's ``tool_use`` block.
+
+    Returns:
+        ``(arguments, None)`` when usable, else ``({}, error)`` with an error such as
+        ``"tool arguments must be a JSON object; got a string that is not JSON"``.
+    """
+    raw = block.get("input")
+    if raw is None:
+        return {}, None
+    if isinstance(raw, dict):
+        return dict(raw), None
+    if isinstance(raw, str):
+        if not raw.strip():
+            return {}, None
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return {}, ARGUMENTS_ERROR + "a string that is not JSON"
+        if isinstance(parsed, dict):
+            return parsed, None
+        return {}, f"{ARGUMENTS_ERROR}a string whose JSON is {_kind(parsed, json_value=True)}"
+    return {}, ARGUMENTS_ERROR + _kind(raw)
+
+
 async def call_tool(mcp: Client, block: dict[str, Any]) -> tuple[ToolCall, dict[str, Any]]:
     """Runs one ``tool_use`` block through the MCP client.
 
@@ -82,24 +134,28 @@ async def call_tool(mcp: Client, block: dict[str, Any]) -> tuple[ToolCall, dict[
 
     Returns:
         The record and the ``tool_result`` block for the model; a failed call is an error result,
-        not raised.
+        not raised. Arguments that are not a JSON object (`block_arguments`) are an error result
+        too, and the MCP server is not called.
     """
     name = str(block.get("name", ""))
-    arguments = block.get("input") or {}
+    arguments, error = block_arguments(block)
     started = time.perf_counter()
     structured: Any = None
-    try:
-        result = await mcp.call_tool(name, arguments)
-        text = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
-        structured = result.structured_content
-        is_error = bool(result.is_error)
-    except Exception as e:  # noqa: BLE001 - reported to the model as a failed tool call
-        text = f"{type(e).__name__}: {e}"
-        is_error = True
+    if error is not None:
+        text, is_error = error, True
+    else:
+        try:
+            result = await mcp.call_tool(name, arguments)
+            text = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
+            structured = result.structured_content
+            is_error = bool(result.is_error)
+        except Exception as e:  # noqa: BLE001 - reported to the model as a failed tool call
+            text = f"{type(e).__name__}: {e}"
+            is_error = True
     record = ToolCall(
         id=str(block.get("id", "")),
         name=name,
-        arguments=dict(arguments),
+        arguments=arguments,
         result_text=text,
         result_structured=structured,
         is_error=is_error,
