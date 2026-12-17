@@ -65,27 +65,27 @@ Example (the 2026-12-10 `tu-cities` answer):
 - "approximately 35 years" still fails: `untraceable number: 35`.
 
 ## Acceptance criteria
-- [ ] Given the `tu-cities` answer "This gives you a historical dataset spanning approximately
+- [x] Given the `tu-cities` answer "This gives you a historical dataset spanning approximately
   34 years of weather observations." and a `list_cities` result with `firstDay` 1991-01-01 and
   `lastDay` 2024-12-31, when traceability is graded, then it passes.
-- [ ] Given the same result, when the answer says "approximately 35 years", then traceability
+- [x] Given the same result, when the answer says "approximately 35 years", then traceability
   fails with `untraceable number: 35`. The same holds for "34 seasons" and "34 tonnes" (no span
   unit), "£34 years" (currency) and "34.0 years" (decimals).
-- [ ] Exclusive span: given the same result, "33 years" passes. Variants: "a 34-year record"
+- [x] Exclusive span: given the same result, "33 years" passes. Variants: "a 34-year record"
   and "**34 years**" pass too.
-- [ ] Months: given a `price_contract` call with arguments `first_month` "2023-11" and
+- [x] Months: given a `price_contract` call with arguments `first_month` "2023-11" and
   `last_month` "2024-03", "a 5-month season" and "a 4-month season" pass, and "a 6-month
   season" fails. ("6 months" passes already: 0–10 before a counting word is a count, so the
   hyphen form tests the new rule; owner, 2026-12-17.)
   Argument months give no day spans: "151 days" fails unless a tool value is 151.
-- [ ] One call only: given one call whose result has only the date 1991-01-01 and another call
+- [x] One call only: given one call whose result has only the date 1991-01-01 and another call
   whose result has only 2024-12-31, "34 years" fails.
-- [ ] Prose tools: given a `search_docs` result whose text has 1991-01-01 and 2024-12-31,
+- [x] Prose tools: given a `search_docs` result whose text has 1991-01-01 and 2024-12-31,
   "34 years" fails.
-- [ ] Unchanged elsewhere: the existing grader tests pass unchanged (except the version test,
+- [x] Unchanged elsewhere: the existing grader tests pass unchanged (except the version test,
   renamed to `test_grader_version_is_3_for_spec_007`, approved by the owner), and a £ amount that equals
   a span ("£34") still fails when nothing else traces it.
-- [ ] `GRADER_VERSION == "3"`. The README's grader-version line and CHANGELOG say what changed.
+- [x] `GRADER_VERSION == "3"`. The README's grader-version line and CHANGELOG say what changed.
   DEVELOPMENT-LOG records the decision (narrow date spans only) and why.
 
 ## Open questions

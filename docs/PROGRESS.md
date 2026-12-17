@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-17_
+_Last updated: 2026-12-18_
 
 ## Done
 - Repository created and scaffolded (made public on GitHub 2026-12-11): working rules (AGENTS.md, CLAUDE.md, Python
@@ -74,29 +74,34 @@ _Last updated: 2026-12-17_
   not `YYYY-MM`; test helpers moved to `ollama_support` with a layout test against cross-test
   imports; a self-comparison assert dropped. 948 tests; review PASS, its SHOULD taken.
 
+- **Spec 007 — date spans in traceability** (branch `feat/007-date-span-numbers`, 2026-12-18):
+  grader version 3 traces "34 years" and the like when the number is the span between two dates
+  of one tool call (result or arguments, inclusive or exclusive); the question and prose tools
+  give no dates; other arithmetic stays strict (DEVELOPMENT-LOG 8). 1,004 tests; review PASS,
+  its SHOULD on whole-word units taken; all 8 acceptance criteria ticked.
+
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
 1. If the agent is ever served, move the tool loop out of `evals/` (production code should not
    depend on the test harness); `pricer_check` would then also need its own error type instead
    of `EvalConfigError`.
-2. Grader follow-up (small spec): numbers derived from tool values (e.g. "34 years" from the
-   date range) fail traceability; decide whether to exempt simple date spans.
-3. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
+2. Runner follow-up: `run_case` would crash on string tool arguments (not sent by Ollama today).
    Also: `OLLAMA_HOST=":11434"` is not read as localhost (Ollama's client accepts it).
-4. Spec 005 follow-ups: `repo_commit` does not flag a dirty pricer checkout;
+3. Spec 005 follow-ups: `repo_commit` does not flag a dirty pricer checkout;
    `open_docs_index` checks the model name, not its digest; `doc-season-label` is a retriever
    miss with the raw question (not tuned: the cases are the test set); the retrieval CLI imports
    `evals.cases` for `check`; run the judge on the `docs` cases in the paid phase (the smoke run
    showed answers that misread a right passage, which only the judge would catch); note in the
-   next 42-case report that graders versions 1 and 2 give the same verdicts there. Dify deferred.
-5. Observability (OpenTelemetry, local Grafana).
-6. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
-7. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,
+   next 42-case report that graders versions 1 and 2 give the same verdicts there, and which
+   verdicts version 3 (date spans) changes. Dify deferred.
+4. Observability (OpenTelemetry, local Grafana).
+5. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
+6. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,
    baselines for the plain model and the agent, a short deployment, then destroy.
-8. Spec 001 AC10 (manual check, transcript to `docs/transcripts/`).
-9. Pricer repo follow-up: the σ_U "±£60-70" figure in its README, PROGRESS and DEVELOPMENT-LOG
-    should read "roughly £450 to £680" for the Nov-Mar 2024 call, strike 1,800.
-10. Since the repo is now public: check whether the pricer repo linked from the README should be
-    public too (owner's call).
+7. Spec 001 AC10 (manual check, transcript to `docs/transcripts/`).
+8. Pricer repo follow-up: the σ_U "±£60-70" figure in its README, PROGRESS and DEVELOPMENT-LOG
+   should read "roughly £450 to £680" for the Nov-Mar 2024 call, strike 1,800.
+9. Since the repo is now public: check whether the pricer repo linked from the README should be
+   public too (owner's call).
 
 ## Open questions
 - None.

@@ -70,7 +70,7 @@ which answers by calling this server's tools against the real pricer. Each answe
 | Grader | Passes when |
 | --- | --- |
 | Trajectory | the expected tools were called with the right arguments, and no forbidden tool was |
-| Traceability | every number in the answer appears in a tool result (rounding allowed; £ amounts must keep their sign), or is exempt (numbers from the question or tool arguments, years, small counts such as "5 targets", labels) |
+| Traceability | every number in the answer appears in a tool result (rounding allowed; £ amounts must keep their sign), or is exempt (numbers from the question or tool arguments, years, small counts such as "5 targets", labels, and from grader version 3 date spans such as "34 years" between two dates of one tool call) |
 | Mentions | required terms (with synonyms) are present and known-wrong claims are absent |
 | Refusal | for out-of-scope or failing requests: no invented amount, and a clear decline |
 | Judge | a different model (Claude Opus 5.5) scores the answer 4 or 5 out of 5 against the case rubric and `describe_methods` |
@@ -110,7 +110,10 @@ Known limits of the deterministic checks (the judge does not check numbers eithe
 - A number is traced to *some* tool value, not to the right field: quoting the burn standard
   error as the OU one passes if the values agree.
 - Derived arithmetic fails visibly: "21 of 24 = 87.5%" is untraceable unless the pricer
-  returned 0.875.
+  returned 0.875. The one exception (grader version 3, spec 007) is a whole number of years,
+  months or days that is the span, inclusive or exclusive, between two dates of one tool call's
+  result or of its arguments: "34 years" for 1991-01-01 to 2024-12-31. The question's dates and
+  the prose tools (`describe_methods`, `search_docs`) give none.
 - Mention checks match words, not meaning; negative-sign cues are a short word list.
 
 Baseline: _not yet run_ (deferred to the paid phase; a full baseline is estimated at about US$10).
@@ -214,7 +217,7 @@ python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no
   a `search_docs` call returned a passage from an expected source. Numbers in `search_docs`
   results count for traceability like `describe_methods` (non-currency only), so a £ figure from
   a document example is still untraceable. Mention terms may end in `*` to match word starts
-  (`interpolat*`). Grader version 2.
+  (`interpolat*`). Grader version 2 (version 3 adds the date-span exemption, spec 007).
 - **`retrieval check`** runs each docs question through the retriever alone and reports whether
   an expected source is in the top k: on the real index 7 of 8 in the top 4
   (`evals/reports/2026-12-16-docs-smoke/`).
