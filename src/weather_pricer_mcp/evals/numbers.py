@@ -12,11 +12,14 @@ The rule (DEVELOPMENT-LOG 3.6, plan "Traceability rule"):
   token) to the decimals shown, half-up or half-even, gives it. Plain numbers match sign-free
   ("0.98 lower" for -0.977); currency amounts must agree in sign unless the caller allows it
   (`has_negative_cue`), so a negative swap payoff is not passed as a positive one.
+* A plain integer followed by year(s), month(s) or day(s) may be the span between two dates of
+  one tool call (`date_spans`, `is_date_span`; spec 007).
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
@@ -276,3 +279,103 @@ def is_year_in_date_context(token: NumberToken, text: str) -> bool:
     before = re.findall(r"[A-Za-z]+", text[max(0, start - 80) : start])[-3:]
     after = re.findall(r"[A-Za-z]+", text[end : end + 80])[:3]
     return any(w.lower() in DATE_WORDS for w in (*before, *after))
+
+
+# --- date spans (spec 007) -------------------------------------------------------------------
+
+SPAN_UNITS = {
+    "year": "year",
+    "years": "year",
+    "month": "month",
+    "months": "month",
+    "day": "day",
+    "days": "day",
+}
+"""The words after a number that make it a date span, mapped to the unit (spec 007)."""
+
+_SPAN_UNIT_AFTER = re.compile(r"(?:\*\*)?[-\s]?([A-Za-z]+)")
+
+
+def string_values(obj: Any) -> Iterator[str]:
+    """Every string in a JSON-like structure, depth first (dict values, not keys)."""
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for item in obj.values():
+            yield from string_values(item)
+    elif isinstance(obj, list | tuple):
+        for item in obj:
+            yield from string_values(item)
+
+
+def _parse_date(text: str) -> tuple[int, int, date | None] | None:
+    """(year, month, day date or None for ``YYYY-MM``), or None when not a real date."""
+    if len(text) == len("YYYY-MM"):
+        return int(text[:4]), int(text[5:7]), None
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        return None
+    return day.year, day.month, day
+
+
+def dates_in(text: str) -> list[str]:
+    """The dates (``YYYY-MM-DD`` or ``YYYY-MM``) in ``text``, in order; impossible days dropped.
+
+    Args:
+        text: Any text, e.g. a tool result or an argument value.
+
+    Returns:
+        The date strings, e.g. ``["1991-01-01", "2023-11"]``.
+    """
+    return [m.group() for m in _DATE.finditer(text) if _parse_date(m.group()) is not None]
+
+
+def date_spans(dates: Collection[str]) -> dict[str, set[int]]:
+    """The spans between every two distinct dates, by unit, exclusive and inclusive.
+
+    Years and months count calendar units (``1991-01-01`` to ``2024-12-31`` is 33 or 34 years);
+    days need both dates at day precision.
+
+    Args:
+        dates: Dates from one set (one tool call's result, or its arguments).
+
+    Returns:
+        ``{"year": ..., "month": ..., "day": ...}``; empty sets when fewer than two distinct
+        dates.
+    """
+    spans: dict[str, set[int]] = {"year": set(), "month": set(), "day": set()}
+    parsed = [p for p in (_parse_date(d) for d in sorted(set(dates))) if p is not None]
+    for i, (y1, m1, d1) in enumerate(parsed):
+        for y2, m2, d2 in parsed[i + 1 :]:
+            years = abs(y2 - y1)
+            months = abs((y2 * 12 + m2) - (y1 * 12 + m1))
+            spans["year"].update((years, years + 1))
+            spans["month"].update((months, months + 1))
+            if d1 is not None and d2 is not None:
+                days = abs((d2 - d1).days)
+                spans["day"].update((days, days + 1))
+    return spans
+
+
+def is_date_span(token: NumberToken, text: str, spans: Mapping[str, Collection[int]]) -> bool:
+    """A plain integer followed by a span unit (`SPAN_UNITS`) whose value is one of ``spans``.
+
+    The unit may follow after ``**``, one hyphen or one space ("34 years", "34-year",
+    "**34** years"). Currency, percentages, decimals and thousands separators never count.
+
+    Args:
+        token: A token from ``text``.
+        text: The text the token came from.
+        spans: Allowed spans by unit, from `date_spans`.
+
+    Returns:
+        True when the token is such a span.
+    """
+    if token.decimals or token.currency or token.percent or token.has_separator or token.value < 0:
+        return False
+    following = _SPAN_UNIT_AFTER.match(text, token.span[1])
+    if following is None:
+        return False
+    unit = SPAN_UNITS.get(following.group(1).lower())
+    return unit is not None and int(token.value) in spans.get(unit, ())
