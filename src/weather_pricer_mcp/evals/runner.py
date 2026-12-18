@@ -117,7 +117,7 @@ def block_arguments(block: Mapping[str, Any]) -> tuple[dict[str, Any], str | Non
             return {}, None
         try:
             parsed = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             return {}, ARGUMENTS_ERROR + "a string that is not JSON"
         if isinstance(parsed, dict):
             return parsed, None

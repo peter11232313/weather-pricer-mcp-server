@@ -361,3 +361,9 @@ async def test_run_case_string_input_turn_is_kept_as_the_model_sent_it() -> None
     (call,) = transcript.tool_calls
     assert call.arguments == PRICE_TOOL_ARGS
     assert call.is_error is False
+
+
+def test_block_arguments_too_deeply_nested_json_is_not_json_and_does_not_raise() -> None:
+    from weather_pricer_mcp.evals.runner import block_arguments
+
+    assert block_arguments(_block("[" * 100_000)) == ({}, PREFIX + "a string that is not JSON")
