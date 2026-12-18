@@ -16,8 +16,9 @@ def ollama_url(flag: str | None, env: Mapping[str, str]) -> str:
 
     ``OLLAMA_HOST`` is also the server's bind address, so it may lack a scheme or a port, or be
     ``0.0.0.0``, which is not a usable client address. As in Ollama's own client, a value without
-    a scheme gets ``http://`` and, without a port, 11434. A URL with an explicit scheme keeps
-    its port (or the scheme's default), since it may point at a proxy.
+    a scheme gets ``http://`` and, without a port, 11434; without a host (``:11434``), it gets
+    ``127.0.0.1`` (spec 008). A URL with an explicit scheme keeps its port (or the scheme's
+    default), since it may point at a proxy.
 
     Args:
         flag: ``--ollama-url``, or None.
@@ -31,6 +32,8 @@ def ollama_url(flag: str | None, env: Mapping[str, str]) -> str:
     url = httpx.URL(f"http://{raw}" if bare else raw)
     if bare and url.port is None:
         url = url.copy_with(port=OLLAMA_DEFAULT_PORT)
+    if bare and not url.host:
+        url = url.copy_with(host="127.0.0.1")
     if url.host == "0.0.0.0":
         url = url.copy_with(host="127.0.0.1")
     return str(url).rstrip("/")
