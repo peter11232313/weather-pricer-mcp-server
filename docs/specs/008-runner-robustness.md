@@ -65,23 +65,23 @@ Out:
 | `0.0.0.0:11434` | `http://127.0.0.1:11434` (unchanged) |
 
 ## Acceptance criteria
-- [ ] Given a `tool_use` block whose `input` is the string `"{\"city\": \"london\"}"`, when
+- [x] Given a `tool_use` block whose `input` is the string `"{\"city\": \"london\"}"`, when
   `call_tool` runs it against the fake pricer, then the MCP server gets `{"city": "london"}` and
   the record's `arguments` is `{"city": "london"}`.
-- [ ] Given `input` `"city=london"`, when `call_tool` runs, then no MCP call is made. The result
+- [x] Given `input` `"city=london"`, when `call_tool` runs, then no MCP call is made. The result
   is an error whose text says the arguments must be a JSON object, the record has `arguments`
   `{}` and `is_error` true, and nothing raises.
-- [ ] The same holds for `input` `"[1, 2]"`, `[1, 2]` and `42`. A missing or `null` `input`,
+- [x] The same holds for `input` `"[1, 2]"`, `[1, 2]` and `42`. A missing or `null` `input`,
   or `""`, still calls the tool with `{}`, as today.
-- [ ] Given a plain run (`run_case` with a scripted model) whose first turn sends invalid
+- [x] Given a plain run (`run_case` with a scripted model) whose first turn sends invalid
   arguments and whose second turn sends a valid call, the case finishes with both calls
   recorded and an answer. It does not crash.
-- [ ] Agent: given a plan for London and a `price_contract` call whose `input` is a JSON string
+- [x] Agent: given a plan for London and a `price_contract` call whose `input` is a JSON string
   matching the plan, the guard sends it to the pricer, not a rejection. Given `"city=london"`,
   the record is the format error from `call_tool`, and `guard_rejected` is false.
-- [ ] `ollama_url(None, {"OLLAMA_HOST": ":11434"}) == "http://127.0.0.1:11434"` and `":8080"`
+- [x] `ollama_url(None, {"OLLAMA_HOST": ":11434"}) == "http://127.0.0.1:11434"` and `":8080"`
   gives `"http://127.0.0.1:8080"`. The existing `ollama_url` tests pass unchanged.
-- [ ] Docs: CHANGELOG "Fixed" entries, and DEVELOPMENT-LOG section 9 with the decisions.
+- [x] Docs: CHANGELOG "Fixed" entries, and DEVELOPMENT-LOG section 9 with the decisions.
   README changes only if it describes `OLLAMA_HOST` forms.
 
 ## Open questions

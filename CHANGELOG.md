@@ -35,6 +35,16 @@
   importable from the evals CLI. The agent command no longer imports the evals CLI.
 
 ### Fixed
+- Runner (spec 008): tool arguments sent as a JSON string are parsed and used like an object;
+  any other non-object (text that is not JSON, a list, a number, JSON `null`) becomes an error
+  result, "tool arguments must be a JSON object; got …", without calling the MCP server, instead
+  of crashing the case run. A missing, `null` or blank `input` still means no arguments. Valid
+  calls record what they did before.
+- Agent guard (spec 008): JSON-string arguments are checked against the plan like an object;
+  invalid ones reach the tool as the format error above, not a plan rejection.
+- `OLLAMA_HOST=":11434"` (a port without a host) now means `http://127.0.0.1:11434`, as in
+  Ollama's own client, for the eval and agent runs, the server's `--docs-index` and the
+  retrieval commands.
 - Agent plan step (spec 004 amendment B): on the local 4B model the plan call thought for over
   15 minutes and timed out. The plan prompt now names every field with one worked example,
   `in_scope` comes last and keeps an unsupported city in scope, and the plan call asks Ollama for
