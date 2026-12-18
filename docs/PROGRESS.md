@@ -80,7 +80,7 @@ _Last updated: 2026-12-19_
   give no dates; other arithmetic stays strict (DEVELOPMENT-LOG 8). 1,004 tests; review PASS,
   its SHOULD on whole-word units taken; all 8 acceptance criteria ticked.
 
-- **Spec 008 — runner robustness** (branch `feat/008-runner-robustness`, 2026-12-19):
+- **Spec 008 — runner robustness** (merged, PR #16, 2026-12-19):
   `block_arguments` in the runner parses tool arguments sent as a JSON string and turns any
   other non-object into an error result instead of a crash; the agent guard uses it, sending
   invalid arguments to the tool as a format error; `OLLAMA_HOST=":port"` means `127.0.0.1`
