@@ -1,12 +1,14 @@
 """The MCP server: registers the tools and rejects unknown arguments (spec 001)."""
 
 import functools
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from weather_pricer_mcp import telemetry
 from weather_pricer_mcp.client import PricerApi
 from weather_pricer_mcp.errors import PricerMcpError
 from weather_pricer_mcp.retrieval.passages import DocsSearch
@@ -37,6 +39,19 @@ class _StrictMCPServer(MCPServer):
     """
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:  # noqa: D102 - same contract as MCPServer.call_tool
+        # Spec 009: every call's duration, over stdio, HTTP or in-process. The tools/call span
+        # itself comes from the mcp SDK's built-in OpenTelemetry middleware.
+        started = time.perf_counter()
+        attributes = {telemetry.GEN_AI_TOOL_NAME: telemetry.tool_name(name)}
+        try:
+            return await self._strict_call_tool(name, arguments, context)
+        except Exception:
+            attributes[telemetry.ERROR_TYPE] = telemetry.ERROR_TOOL
+            raise
+        finally:
+            telemetry.mcp_duration.record(time.perf_counter() - started, attributes)
+
+    async def _strict_call_tool(self, name: str, arguments: dict[str, Any], context: Any) -> Any:
         tool = self._tool_manager.get_tool(name)
         if tool is not None:
             allowed = set(tool.parameters.get("properties", {}))
