@@ -230,6 +230,47 @@ two failures were an answer that took the wrong one of the passages it was given
 an invented "07" the traceability grader caught. One plain run each way: a direction, not a
 measured improvement.
 
+## Observability (spec 009)
+OpenTelemetry traces and metrics, viewed in a local Grafana, show where a slow case spent its
+time (the model, the tool or the pricer) and how the plain model and the agent differ.
+```bash
+pip install -e ".[observability]"            # the OpenTelemetry SDK and OTLP/HTTP exporter
+docker compose -f observability/docker-compose.yml up -d   # grafana/otel-lgtm, pinned
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318   # PowerShell: $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4318"
+python -m weather_pricer_mcp.evals run --provider ollama --model qwen3.5:4b --no-judge \
+    --system agent --only tu-cities
+# open http://localhost:3000 → Dashboards → "weather-pricer-mcp: eval runs"
+```
+- **Off by default.** Without `OTEL_EXPORTER_OTLP_ENDPOINT` nothing is exported, the SDK is not
+  imported, and runs, transcripts and reports are unchanged. With it set but without the
+  `[observability]` extra, every command stops with exit code 2 and names the extra.
+  `OTEL_SERVICE_NAME` defaults to `weather-pricer-mcp`. The server, `evals`, `agent` and
+  `retrieval` commands all honour the variable.
+- **Spans:** `eval.run` › `eval.case` › `chat {model}` (with token counts) and
+  `execute_tool {tool}` › `tools/call {tool}` › `GET /cities` or `POST /price`; agent runs add
+  `agent.plan` and one `agent.guard` per call (`agent.guard_rejected`). The `tools/call` span is
+  written by the MCP SDK itself. Pass/fail is known only after grading, so it is on a short
+  `eval.grade` span per result, linked to its case. Errors carry `error.type` (`422`,
+  `ConnectError`, `tool_error`, `invalid_arguments`, `plan_invalid`…).
+- **Metrics:** `gen_ai.client.token.usage`, `gen_ai.client.operation.duration`,
+  `mcp.server.operation.duration`, `eval.case.count` (by outcome and passed),
+  `agent.guard.rejections`, and `eval.cost_estimate_usd` for priced (Bedrock) runs only. All eval
+  metrics carry `eval.system`, the model and `eval.run.id` (the output directory's name).
+- **No content.** Prompts, answers, tool arguments and results, pricer messages and document
+  passages never go into telemetry: only ids, names, counts, durations and status. Error spans
+  have no status message and record no exception. Pricer numbers stay in the git-ignored
+  transcripts.
+- **Dashboard** (`observability/grafana/dashboards/eval-runs.json`, provisioned): model-turn and
+  tool latency (p50, p95), tokens per case, pass rate by system, cases by outcome, guard
+  rejections and cost per run, each linking to the traces in Tempo. Each run is its own process,
+  so the panels read each series' last value over the time range rather than a rate. The
+  judge's model calls get no spans, so "tokens per case" leaves out judge tokens.
+- **Limits:** if the collector is down, export errors are only logged and exit waits up to about
+  5 s per exporter. On Windows, if `localhost` does not reach the container, use
+  `http://127.0.0.1:4318`. Both ports bind to 127.0.0.1: Grafana in this image signs you in
+  anonymously as an admin. Metrics are exported every 60 s and at exit
+  (`OTEL_METRIC_EXPORT_INTERVAL` in ms changes that).
+
 ## Roadmap
 Free first: everything is built and tested at no cost, and the paid runs happen together at the
 end.
@@ -242,7 +283,7 @@ end.
    then LlamaIndex retrieval over specs and decisions (spec 005), developed against the local
    model. A Dify version is deferred: it may not fit on the development laptop beside Ollama.
 5. **Observability**: OpenTelemetry traces and Grafana dashboards (latency, tokens, cost), run
-   locally.
+   locally (spec 009).
 6. **Cloud as code**: container, Terraform for AWS (ECS and Bedrock), validated and planned only.
 7. **Paid phase**: Bedrock calibration and baselines (plain model and agent), then a short
    deployment, recorded and destroyed. About US$25-40 in total.
@@ -250,7 +291,7 @@ end.
 ## Development
 ```bash
 python -m venv .venv && . .venv/Scripts/activate   # Windows Git Bash; or .venv/bin/activate
-pip install -e ".[dev,evals,agent,retrieval]"
+pip install -e ".[dev,evals,agent,retrieval,observability]"
 ruff check . && ruff format --check . && mypy && pytest -q
 ```
 CI runs the same checks with `uv` on every push and pull request.

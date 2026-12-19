@@ -110,29 +110,29 @@ eval.run (system=agent, model=qwen3.5:4b)
 ```
 
 ## Acceptance criteria
-- [ ] Off by default: with `OTEL_EXPORTER_OTLP_ENDPOINT` unset, an existing eval run (fake
+- [x] Off by default: with `OTEL_EXPORTER_OTLP_ENDPOINT` unset, an existing eval run (fake
   pricer, scripted model) produces the same transcripts and `summary.md` as before (golden
   files unchanged), and no exporter is created.
-- [ ] Given an in-memory span exporter, when a plain case runs with one `list_cities` call,
+- [x] Given an in-memory span exporter, when a plain case runs with one `list_cities` call,
   then the spans are `eval.case` > `chat {model}`, `execute_tool list_cities` >
   `tools/call list_cities` > `GET /cities`, nested in that order, with the token attributes on
   the chat span.
-- [ ] Agent: given a plan and a call the guard rejects, the `agent.guard` span has
+- [x] Agent: given a plan and a call the guard rejects, the `agent.guard` span has
   `agent.guard_rejected=true`, and no `tools/call` span follows it.
-- [ ] Errors: a pricer 422 sets the HTTP span's `http.response.status_code=422` and
+- [x] Errors: a pricer 422 sets the HTTP span's `http.response.status_code=422` and
   `error.type`; a tool error sets `error.type` on the `tools/call` span; an unreachable pricer
   sets `error.type` on the HTTP span.
-- [ ] No content: across all spans of a run whose answer, arguments and results contain known
+- [x] No content: across all spans of a run whose answer, arguments and results contain known
   strings (a city name, a price, an answer sentence), no attribute value contains them, except
   the case id, the tool name and the model name.
-- [ ] Metrics: an in-memory metric reader sees token usage by direction, tool and model
+- [x] Metrics: an in-memory metric reader sees token usage by direction, tool and model
   durations, the case count by outcome and passed, and the guard rejections. `eval.cost_estimate_usd` is recorded for a Bedrock
   run with a price-table entry, and not recorded for an Ollama run.
-- [ ] Endpoint set without the SDK: start-up exits with code 2 and a message naming
+- [x] Endpoint set without the SDK: start-up exits with code 2 and a message naming
   `pip install -e ".[observability]"`, with no traceback.
-- [ ] The compose file pins the image version and exposes 3000 and 4318. The dashboard JSON
+- [x] The compose file pins the image version and exposes 3000 and 4318. The dashboard JSON
   parses, and every metric name its panels query is one the code emits (a unit test reads both).
-- [ ] Owner smoke run: both runs show up in Grafana, and screenshots plus a README are in
+- [ ] Owner smoke run (open; the docs, AGENTS.md, CI and `uv.lock` parts are done): both runs show up in Grafana, and screenshots plus a README are in
   `docs/observability/`. README, CHANGELOG, DEVELOPMENT-LOG section 10, AGENTS.md install line,
   CI extras and `uv.lock` are updated.
 
