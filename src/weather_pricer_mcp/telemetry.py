@@ -87,6 +87,8 @@ TOOL_NAME_LIMIT = 64
 _PROVIDER_NAMES = {"bedrock": "aws.bedrock", "ollama": "ollama"}
 # Local model turns take minutes: the default buckets stop at 10 s.
 _DURATION_BUCKETS = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1200, 1800]
+# A down collector delays exit by at most about this long per exporter (default 10 s, retried).
+_EXPORT_TIMEOUT_S = 5
 _TOKEN_BUCKETS = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144]
 
 tracer = trace.get_tracer("weather_pricer_mcp")
@@ -281,10 +283,16 @@ def build_providers(env: Mapping[str, str]) -> TelemetryHandle:
     resource = Resource.create({"service.name": service})
     tracer_provider = TracerProvider(resource=resource)
     tracer_provider.add_span_processor(
-        BatchSpanProcessor(trace_exporter.OTLPSpanExporter(endpoint=f"{endpoint}/v1/traces"))
+        BatchSpanProcessor(
+            trace_exporter.OTLPSpanExporter(
+                endpoint=f"{endpoint}/v1/traces", timeout=_EXPORT_TIMEOUT_S
+            )
+        )
     )
     reader = PeriodicExportingMetricReader(
-        metric_exporter.OTLPMetricExporter(endpoint=f"{endpoint}/v1/metrics")
+        metric_exporter.OTLPMetricExporter(
+            endpoint=f"{endpoint}/v1/metrics", timeout=_EXPORT_TIMEOUT_S
+        )
     )
     meter_provider = MeterProvider(resource=resource, metric_readers=[reader])
     return TelemetryHandle(tracer_provider, meter_provider)
@@ -298,7 +306,8 @@ def configure_telemetry(env: Mapping[str, str]) -> TelemetryHandle | None:
 
     Returns:
         The handle to shut down on exit, or None when the endpoint is unset or blank (the API
-        stays a no-op and the SDK is not imported).
+        stays a no-op and the SDK is not imported). If something else set a global provider
+        first (``opentelemetry-instrument``), the API keeps that one and only logs a warning.
 
     Raises:
         TelemetryConfigError: The endpoint is set but the ``[observability]`` extra is missing.

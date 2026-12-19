@@ -373,6 +373,7 @@ async def _run_and_report(
     )
     summary = summarise(results, meta, prices)
     _record_results(results, labels)
+    # Only priced models get a cost; a local run records none even if the table names it.
     if summary.cost_estimate_usd is not None and args.provider != "ollama":
         telemetry.cost_estimate.set(summary.cost_estimate_usd, labels.metric_attributes())
     write_run(out, results, summary)
