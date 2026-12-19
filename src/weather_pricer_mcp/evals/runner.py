@@ -402,7 +402,7 @@ async def run_all(
                 telemetry.SPAN_EVAL_CASE,
                 attributes={
                     telemetry.EVAL_CASE_ID: case.id,
-                    telemetry.EVAL_CASE_CATEGORY: case.category,
+                    telemetry.EVAL_CASE_CATEGORY: case.category.value,
                     telemetry.EVAL_CASE_REPEAT: repeat,
                 },
             ) as span:
