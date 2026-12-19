@@ -1,0 +1,9 @@
+# Spec 009: loads the eval-runs dashboard into the otel-lgtm Grafana (paths inside the container).
+apiVersion: 1
+
+providers:
+  - name: "weather-pricer-mcp"
+    type: file
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/eval-runs
+      foldersFromFilesStructure: false

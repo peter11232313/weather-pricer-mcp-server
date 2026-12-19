@@ -1,0 +1,16 @@
+# Spec 009: a local Grafana for traces and metrics. One container (grafana/otel-lgtm) holds an
+# OpenTelemetry Collector (OTLP on 4318), Tempo, Prometheus and Grafana (3000).
+#   docker compose -f observability/docker-compose.yml up -d
+#   export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+# Development only: Grafana signs you in anonymously as an admin, so both ports are bound to
+# 127.0.0.1. Data lives in the container and is lost when it is removed.
+services:
+  lgtm:
+    # Pinned by version and digest (0.44.0, 2026-12-18); bump both together.
+    image: grafana/otel-lgtm:0.44.0@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2
+    ports:
+      - "127.0.0.1:3000:3000" # Grafana
+      - "127.0.0.1:4318:4318" # OTLP over HTTP
+    volumes:
+      - ./grafana/provisioning/dashboards/eval-runs.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/eval-runs.yaml:ro
+      - ./grafana/dashboards/eval-runs.json:/otel-lgtm/grafana/conf/provisioning/dashboards/eval-runs/eval-runs.json:ro

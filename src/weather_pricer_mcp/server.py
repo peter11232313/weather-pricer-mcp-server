@@ -42,7 +42,10 @@ class _StrictMCPServer(MCPServer):
         # Spec 009: every call's duration, over stdio, HTTP or in-process. The tools/call span
         # itself comes from the mcp SDK's built-in OpenTelemetry middleware.
         started = time.perf_counter()
-        attributes = {telemetry.GEN_AI_TOOL_NAME: telemetry.tool_name(name)}
+        attributes = {
+            **telemetry.eval_attributes(),
+            telemetry.GEN_AI_TOOL_NAME: telemetry.tool_name(name),
+        }
         try:
             return await self._strict_call_tool(name, arguments, context)
         except Exception:
