@@ -73,6 +73,7 @@ from weather_pricer_mcp.pricer_check import (  # re-export (moved, spec 006)
 )
 from weather_pricer_mcp.retrieval.ollama_embed import DEFAULT_EMBED_MODEL, make_embedder
 from weather_pricer_mcp.retrieval.passages import DocsIndexError, DocsSearch
+from weather_pricer_mcp.telemetry import with_telemetry
 from weather_pricer_mcp.tools import read_methods_text
 
 RAW_TRANSCRIPTS = "raw-transcripts.jsonl"
@@ -374,13 +375,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         The exit code: 0, or 1 when the run cannot start (region, credentials, Ollama, files,
-        SDK).
+        SDK), or 2 when ``OTEL_EXPORTER_OTLP_ENDPOINT`` is set without the ``[observability]``
+        extra.
     """
     args = parse_args(argv)
     if args.command == "run" and args.repeats < 1:
         # Checked before any preflight, so a bad argument costs no request (either provider).
         print("error: --repeats must be at least 1", file=sys.stderr)
         return 1
+    return with_telemetry(os.environ, lambda: _main(args))
+
+
+def _main(args: argparse.Namespace) -> int:
     case_runner: CaseRunner = run_case
     if args.command == "run" and args.system == "agent":
         # Imported before any preflight, so a missing extra costs no request.

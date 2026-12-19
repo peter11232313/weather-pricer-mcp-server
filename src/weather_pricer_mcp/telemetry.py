@@ -10,7 +10,8 @@ No content goes into telemetry: only ids, names, counts, durations and status. E
 pricer or model message cannot leak through them.
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+import sys
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -314,3 +315,26 @@ def configure_telemetry(env: Mapping[str, str]) -> TelemetryHandle | None:
     trace.set_tracer_provider(handle.tracer_provider)
     metrics.set_meter_provider(handle.meter_provider)
     return handle
+
+
+def with_telemetry(env: Mapping[str, str], body: Callable[[], int]) -> int:
+    """Runs an entry point's ``body`` with telemetry started, and flushes it however it ends.
+
+    Args:
+        env: The environment (``os.environ``).
+        body: The entry point's work; returns its exit code.
+
+    Returns:
+        The body's exit code, or 2 (with ``error: ...`` on stderr, before the body runs) when the
+        endpoint is set but the ``[observability]`` extra is missing.
+    """
+    try:
+        handle = configure_telemetry(env)
+    except TelemetryConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    try:
+        return body()
+    finally:
+        if handle is not None:
+            handle.shutdown()
