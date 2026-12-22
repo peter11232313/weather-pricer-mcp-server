@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20_
+_Last updated: 2026-12-23_
 
 ## Done
 - Repository created and scaffolded (made public on GitHub 2026-12-11): working rules (AGENTS.md, CLAUDE.md, Python
@@ -91,8 +91,9 @@ _Last updated: 2026-12-20_
   OpenTelemetry spans and metrics behind `OTEL_EXPORTER_OTLP_ENDPOINT` (server, evals, agent,
   retrieval), no content in telemetry, the `[observability]` extra, and a pinned otel-lgtm
   compose file with a provisioned dashboard (DEVELOPMENT-LOG 10). 1,118 tests; review PASS, its
-  NITs on the export timeout and notes taken. Criteria 1–8 ticked; AC9 (the owner's smoke run
-  with Docker, screenshots in `docs/observability/`) is open.
+  NITs on the export timeout and notes taken. Owner's smoke run done (2026-12-23, plain 3/6,
+  agent 4/6): every panel that applies shows data; screenshots and README in
+  `docs/observability/2026-12-23-smoke/`. All criteria ticked.
 
 ## Next (free-first order, DEVELOPMENT-LOG 3.12)
 1. If the agent is ever served, move the tool loop out of `evals/` (production code should not
@@ -105,10 +106,8 @@ _Last updated: 2026-12-20_
    showed answers that misread a right passage, which only the judge would catch); note in the
    next 42-case report that graders versions 1 and 2 give the same verdicts there, and which
    verdicts version 3 (date spans) changes. Dify deferred.
-3. Observability smoke run (owner, Docker on D:): start `observability/docker-compose.yml`, run
-   the 6-case set plain and agent with the endpoint set, check every panel shows data (if not,
-   the Prometheus name translation differs: DEVELOPMENT-LOG 10.6), save screenshots and a short
-   README in `docs/observability/2026-12-xx-smoke/`, then tick spec 009 AC9.
+3. Spec 009: open the PR and merge. Follow-up from its smoke run: after a guard rejection the
+   agent can answer without pricing (`ex-ou-lower`, DEVELOPMENT-LOG 10.8).
 4. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
 5. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,
    baselines for the plain model and the agent, a short deployment, then destroy.

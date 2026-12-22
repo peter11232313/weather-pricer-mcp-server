@@ -132,7 +132,7 @@ eval.run (system=agent, model=qwen3.5:4b)
   `pip install -e ".[observability]"`, with no traceback.
 - [x] The compose file pins the image version and exposes 3000 and 4318. The dashboard JSON
   parses, and every metric name its panels query is one the code emits (a unit test reads both).
-- [ ] Owner smoke run (open; the docs, AGENTS.md, CI and `uv.lock` parts are done): both runs show up in Grafana, and screenshots plus a README are in
+- [x] Owner smoke run (2026-12-23, `docs/observability/2026-12-23-smoke/`): both runs show up in Grafana, and screenshots plus a README are in
   `docs/observability/`. README, CHANGELOG, DEVELOPMENT-LOG section 10, AGENTS.md install line,
   CI extras and `uv.lock` are updated.
 

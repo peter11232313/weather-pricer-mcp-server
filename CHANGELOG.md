@@ -12,7 +12,8 @@
   arguments, results or passages in telemetry. `observability/` holds a pinned
   `grafana/otel-lgtm` compose file and a provisioned "eval runs" dashboard. `opentelemetry-api`
   becomes a core dependency (already required by `mcp`); new optional extra `[observability]`
-  (`opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`).
+  (`opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`). Screenshots of a local smoke
+  run are in `docs/observability/2026-12-23-smoke/`.
 - Retrieval (spec 005): a fifth tool, `search_docs`, served only with `--docs-index` (or
   `WEATHER_PRICER_DOCS_INDEX`), returns passages of the pricer's README, architecture, decisions
   and specs (and `methods.md`) verbatim, with source and heading. `python -m
