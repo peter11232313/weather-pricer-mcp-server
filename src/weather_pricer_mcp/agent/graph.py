@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from mcp.client import Client
 
+from weather_pricer_mcp import telemetry
 from weather_pricer_mcp.agent.guard import check_call, rejection_text
 from weather_pricer_mcp.agent.plan import PLAN_PROMPT, PLAN_SCHEMA, Plan, PlanError, parse_plan
 from weather_pricer_mcp.evals.cases import Case
@@ -114,6 +115,17 @@ def build_graph(
         return server_view["tools"], server_view["instructions"]
 
     async def plan_node(state: AgentState) -> dict[str, Any]:
+        with telemetry.span(telemetry.SPAN_AGENT_PLAN) as span:
+            update = await plan_step(state)
+            plan = update.get("plan")
+            if plan is not None:
+                span.set_attribute(telemetry.AGENT_PLAN_IN_SCOPE, plan.in_scope)
+            elif "error_type" in update:
+                telemetry.mark_error(span, update.pop("error_type"))
+            return update
+
+    async def plan_step(state: AgentState) -> dict[str, Any]:
+        """The plan node's work; a failure also names its ``error_type`` for the span."""
         request = ModelRequest(
             model=model_id,
             max_tokens=max_tokens,
@@ -127,14 +139,22 @@ def build_graph(
         try:
             response, turn = await model_turn(client, request)
         except Exception as e:  # noqa: BLE001 - recorded; the next case still runs
-            return {"outcome": Outcome.MODEL_ERROR, "error": f"plan: {type(e).__name__}: {e}"}
+            return {
+                "outcome": Outcome.MODEL_ERROR,
+                "error": f"plan: {type(e).__name__}: {e}",
+                "error_type": telemetry.ERROR_MODEL,
+            }
         failed: dict[str, Any] = {"turns": [turn], "outcome": Outcome.MODEL_ERROR}
         if response.stop_reason != "end_turn":
-            return {**failed, "error": f"plan: the model stopped with {response.stop_reason}"}
+            return {
+                **failed,
+                "error": f"plan: the model stopped with {response.stop_reason}",
+                "error_type": telemetry.ERROR_STOP_REASON,
+            }
         try:
             plan = parse_plan(response_text(response.content))
         except PlanError as e:
-            return {**failed, "error": f"plan: {e}"}
+            return {**failed, "error": f"plan: {e}", "error_type": telemetry.ERROR_PLAN_INVALID}
         return {"turns": [turn], "plan": plan}
 
     async def act_node(state: AgentState) -> dict[str, Any]:
@@ -184,12 +204,22 @@ def build_graph(
         for block in state["pending"]:
             # Arguments that are not a JSON object skip the plan check: call_tool reports the
             # format error, which is not a plan difference (spec 008).
+            name = str(block.get("name", ""))
             arguments, error = block_arguments(block)
-            differences = [] if error else check_call(plan, str(block.get("name", "")), arguments)
-            if differences:
-                record, result = _rejected(block, arguments, differences)
-            else:
-                record, result = await call_tool(mcp, block)
+            differences = [] if error else check_call(plan, name, arguments)
+            tool = telemetry.tool_name(name)
+            with telemetry.span(
+                telemetry.SPAN_AGENT_GUARD, attributes={telemetry.GEN_AI_TOOL_NAME: tool}
+            ) as span:
+                span.set_attribute(telemetry.AGENT_GUARD_REJECTED, bool(differences))
+                span.set_attribute(telemetry.AGENT_GUARD_DIFFERENCES, len(differences))
+                if differences:
+                    record, result = _rejected(block, arguments, differences)
+                    telemetry.guard_rejections.add(
+                        1, {**telemetry.eval_attributes(), telemetry.GEN_AI_TOOL_NAME: tool}
+                    )
+                else:
+                    record, result = await call_tool(mcp, block)
             calls.append(record)
             results.append(result)
         return {

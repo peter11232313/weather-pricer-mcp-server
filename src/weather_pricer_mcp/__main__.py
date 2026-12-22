@@ -16,6 +16,7 @@ from weather_pricer_mcp.ollama_url import ollama_url
 from weather_pricer_mcp.retrieval.ollama_embed import DEFAULT_EMBED_MODEL, make_embedder
 from weather_pricer_mcp.retrieval.passages import DocsIndexError, DocsSearch
 from weather_pricer_mcp.server import build_server
+from weather_pricer_mcp.telemetry import with_telemetry
 
 HTTP_HOST = "127.0.0.1"  # localhost only until authentication exists (spec 001 Out)
 DEFAULT_PORT = 8765
@@ -77,9 +78,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         The exit code: 0, or 1 when ``PRICER_URL`` is invalid or the docs index cannot be
-        opened (checked before the server starts).
+        opened (checked before the server starts), or 2 when ``OTEL_EXPORTER_OTLP_ENDPOINT`` is
+        set without the ``[observability]`` extra.
     """
     args = parse_args(argv)
+    return with_telemetry(os.environ, lambda: _serve(args))
+
+
+def _serve(args: argparse.Namespace) -> int:
     # stdout carries the stdio protocol: everything else goes to stderr.
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
     try:

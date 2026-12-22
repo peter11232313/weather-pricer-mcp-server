@@ -22,6 +22,7 @@ from weather_pricer_mcp.retrieval.ollama_embed import (
     make_embedder,
 )
 from weather_pricer_mcp.retrieval.passages import DocsSearch
+from weather_pricer_mcp.telemetry import with_telemetry
 
 DEFAULT_CASES = Path("evals/docs-cases.jsonl")
 DEFAULT_TOP_K = 4
@@ -123,9 +124,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         0 on success; 1 with ``error: ...`` on stderr when the extra is missing, or the repository,
-        the index, the cases or Ollama are not usable.
+        the index, the cases or Ollama are not usable; 2 when ``OTEL_EXPORTER_OTLP_ENDPOINT`` is
+        set without the ``[observability]`` extra.
     """
     args = parse_args(argv)
+    return with_telemetry(os.environ, lambda: _command(args))
+
+
+def _command(args: argparse.Namespace) -> int:
     try:
         return _build(args) if args.command == "build" else _check(args)
     except ImportError as e:

@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Added
+- Observability (spec 009): OpenTelemetry traces and metrics, exported over OTLP/HTTP only when
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is set (server, `evals`, `agent`, `retrieval`; exit 2 naming the
+  extra when the SDK is missing). Spans for eval runs, cases and grades, model turns with token
+  counts, tool calls, agent plan and guard steps, and pricer HTTP requests (the `tools/call`
+  span comes from the MCP SDK); GenAI/MCP semantic-convention metrics for tokens and durations,
+  plus case counts, guard rejections and a Bedrock-only cost gauge. No prompts, answers,
+  arguments, results or passages in telemetry. `observability/` holds a pinned
+  `grafana/otel-lgtm` compose file and a provisioned "eval runs" dashboard. `opentelemetry-api`
+  becomes a core dependency (already required by `mcp`); new optional extra `[observability]`
+  (`opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`). Screenshots of a local smoke
+  run are in `docs/observability/2026-12-23-smoke/`.
 - Retrieval (spec 005): a fifth tool, `search_docs`, served only with `--docs-index` (or
   `WEATHER_PRICER_DOCS_INDEX`), returns passages of the pricer's README, architecture, decisions
   and specs (and `methods.md`) verbatim, with source and heading. `python -m

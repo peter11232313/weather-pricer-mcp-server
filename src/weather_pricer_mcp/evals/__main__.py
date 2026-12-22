@@ -20,7 +20,9 @@ from types import ModuleType
 from typing import Any
 
 import anyio
+from opentelemetry.trace import Link
 
+from weather_pricer_mcp import telemetry
 from weather_pricer_mcp.client import HttpPricerClient
 from weather_pricer_mcp.config import Settings
 from weather_pricer_mcp.evals.calibration import (
@@ -290,6 +292,51 @@ async def _run(
         print(f"error: {e}", file=sys.stderr)
         return 1
     print(f"running {len(cases)} cases x {args.repeats} on {args.model}", file=sys.stderr)
+    with telemetry.run_labels(
+        system=args.system, provider=args.provider, model=args.model, run_id=out.name
+    ) as labels:
+        run_attributes = {
+            telemetry.GEN_AI_REQUEST_MODEL: args.model,
+            telemetry.GEN_AI_PROVIDER_NAME: labels.provider,
+            telemetry.EVAL_SYSTEM: args.system,
+            telemetry.EVAL_RUN_CASE_COUNT: len(cases),
+            telemetry.EVAL_RUN_REPEATS: args.repeats,
+            telemetry.EVAL_RUN_JUDGED: not args.no_judge,
+            telemetry.EVAL_RUN_ID: out.name,
+        }
+        with telemetry.span(telemetry.SPAN_EVAL_RUN, attributes=run_attributes):
+            return await _run_and_report(
+                args,
+                cases,
+                prices,
+                settings,
+                client,
+                out,
+                methods,
+                labels,
+                effort=effort,
+                meta_fields=meta_fields,
+                case_runner=case_runner,
+                docs=docs,
+            )
+
+
+async def _run_and_report(
+    args: argparse.Namespace,
+    cases: list[Case],
+    prices: PriceTable,
+    settings: Settings,
+    client: ModelClient,
+    out: Path,
+    methods: str,
+    labels: telemetry.RunLabels,
+    *,
+    effort: str,
+    meta_fields: dict[str, Any],
+    case_runner: CaseRunner,
+    docs: DocsSearch | None,
+) -> int:
+    """Runs, grades and writes the run, inside its ``eval.run`` span (spec 009)."""
     transcripts = await run_all(
         cases,
         client,
@@ -325,12 +372,45 @@ async def _run(
         **meta_fields,
     )
     summary = summarise(results, meta, prices)
+    _record_results(results, labels)
+    # Only priced models get a cost; a local run records none even if the table names it.
+    if summary.cost_estimate_usd is not None and args.provider != "ollama":
+        telemetry.cost_estimate.set(summary.cost_estimate_usd, labels.metric_attributes())
     write_run(out, results, summary)
     print(
         f"passed {summary.n_passed}/{summary.n_results}; report: {out / 'summary.md'}",
         file=sys.stderr,
     )
     return 0
+
+
+def _record_results(results: Sequence[CaseResult], labels: telemetry.RunLabels) -> None:
+    """One ``eval.grade`` span per result, linked to its ``eval.case`` span, and the case count.
+
+    Pass/fail is known only after grading, when the case spans have ended (plan 009, Q1).
+    """
+    for result in results:
+        case_id, repeat = result.case.id, result.transcript.repeat
+        case_span = labels.case_spans.get((case_id, repeat))
+        with telemetry.span(
+            telemetry.SPAN_EVAL_GRADE,
+            attributes={
+                telemetry.EVAL_CASE_ID: case_id,
+                telemetry.EVAL_CASE_REPEAT: repeat,
+                telemetry.EVAL_CASE_PASSED: result.passed,
+            },
+            links=[Link(case_span)] if case_span is not None else None,
+        ):
+            pass
+        telemetry.case_count.add(
+            1,
+            {
+                **labels.metric_attributes(),
+                telemetry.EVAL_CASE_OUTCOME: result.transcript.outcome.value,
+                telemetry.EVAL_CASE_PASSED: result.passed,
+                telemetry.EVAL_CASE_CATEGORY: result.case.category.value,
+            },
+        )
 
 
 def _load_run_inputs(args: argparse.Namespace) -> tuple[Settings, list[Case], PriceTable]:
@@ -374,13 +454,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         The exit code: 0, or 1 when the run cannot start (region, credentials, Ollama, files,
-        SDK).
+        SDK), or 2 when ``OTEL_EXPORTER_OTLP_ENDPOINT`` is set without the ``[observability]``
+        extra.
     """
     args = parse_args(argv)
     if args.command == "run" and args.repeats < 1:
         # Checked before any preflight, so a bad argument costs no request (either provider).
         print("error: --repeats must be at least 1", file=sys.stderr)
         return 1
+    return telemetry.with_telemetry(os.environ, lambda: _main(args))
+
+
+def _main(args: argparse.Namespace) -> int:
     case_runner: CaseRunner = run_case
     if args.command == "run" and args.system == "agent":
         # Imported before any preflight, so a missing extra costs no request.

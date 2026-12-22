@@ -31,6 +31,7 @@ from weather_pricer_mcp.evals.transcript import Transcript
 from weather_pricer_mcp.ollama_url import ollama_url
 from weather_pricer_mcp.pricer_check import check_pricer_and_read_methods
 from weather_pricer_mcp.server import build_server
+from weather_pricer_mcp.telemetry import with_telemetry
 
 DEFAULT_LOCAL_MODEL = "qwen3.5:4b"
 """The model of the spec 003 smoke runs."""
@@ -93,9 +94,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         0 when the agent ran (whatever its outcome), 1 when the ``[agent]`` extra is missing or
-        Ollama, the model or the pricer is not usable (no question is sent then).
+        Ollama, the model or the pricer is not usable (no question is sent then), 2 when
+        ``OTEL_EXPORTER_OTLP_ENDPOINT`` is set without the ``[observability]`` extra.
     """
     args = parse_args(argv)
+    return with_telemetry(os.environ, lambda: _ask(args))
+
+
+def _ask(args: argparse.Namespace) -> int:
     try:
         from weather_pricer_mcp.agent.graph import run_agent_case
     except ImportError as e:

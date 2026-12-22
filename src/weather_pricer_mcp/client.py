@@ -3,8 +3,10 @@
 from typing import Any, Protocol, TypeVar
 
 import httpx
+from opentelemetry.trace import SpanKind
 from pydantic import BaseModel, ValidationError
 
+from weather_pricer_mcp import telemetry
 from weather_pricer_mcp.config import Settings
 from weather_pricer_mcp.errors import PricerError, PricerResponseInvalid, PricerUnavailable
 from weather_pricer_mcp.schemas import (
@@ -121,25 +123,46 @@ class HttpPricerClient:
     ) -> _M:
         endpoint = f"{method} {path}"
         url = self._settings.pricer_url
-        try:
-            async with httpx.AsyncClient(
-                base_url=url, transport=self._transport, timeout=httpx.Timeout(timeout_s)
-            ) as client:
-                response = await client.request(method, path, json=body)
-        except httpx.TimeoutException as e:
-            raise PricerUnavailable(url, endpoint, f"timed out after {timeout_s:g} s") from e
-        except httpx.TransportError as e:
-            raise PricerUnavailable(url, endpoint, f"connection failed: {e}") from e
-        except httpx.HTTPError as e:  # decoding, redirects: still a failed call, with a reason
-            raise PricerUnavailable(url, endpoint, f"request failed: {e}") from e
-        if response.status_code != 200:
-            raise _error_from(response)
-        try:
-            return model.model_validate(response.json())
-        except (ValidationError, ValueError) as e:
-            raise PricerResponseInvalid(
-                f"{endpoint}: response does not match the expected schema: {e}"
-            ) from e
+        with telemetry.span(
+            endpoint, kind=SpanKind.CLIENT, attributes=_span_attributes(method, path, url)
+        ) as span:
+            try:
+                async with httpx.AsyncClient(
+                    base_url=url, transport=self._transport, timeout=httpx.Timeout(timeout_s)
+                ) as client:
+                    response = await client.request(method, path, json=body)
+            except httpx.HTTPError as e:
+                telemetry.mark_error(span, type(e).__name__)
+                if isinstance(e, httpx.TimeoutException):
+                    reason = f"timed out after {timeout_s:g} s"
+                elif isinstance(e, httpx.TransportError):
+                    reason = f"connection failed: {e}"
+                else:  # decoding, redirects: still a failed call, with a reason
+                    reason = f"request failed: {e}"
+                raise PricerUnavailable(url, endpoint, reason) from e
+            span.set_attribute(telemetry.HTTP_RESPONSE_STATUS_CODE, response.status_code)
+            if response.status_code != 200:
+                telemetry.mark_error(span, str(response.status_code))
+                raise _error_from(response)
+            try:
+                return model.model_validate(response.json())
+            except (ValidationError, ValueError) as e:
+                telemetry.mark_error(span, PricerResponseInvalid.__name__)
+                raise PricerResponseInvalid(
+                    f"{endpoint}: response does not match the expected schema: {e}"
+                ) from e
+
+
+def _span_attributes(method: str, path: str, url: str) -> dict[str, Any]:
+    """The HTTP client span's attributes known before the request (spec 009)."""
+    parsed = httpx.URL(url)
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    return {
+        telemetry.HTTP_REQUEST_METHOD: method,
+        telemetry.URL_PATH: path,
+        telemetry.SERVER_ADDRESS: parsed.host,
+        telemetry.SERVER_PORT: port,
+    }
 
 
 def _body(request: BaseModel) -> dict[str, Any]:

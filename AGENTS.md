@@ -5,7 +5,7 @@ MCP server exposing the weather-derivatives pricer (separate repository
 honesty of numbers and tests matter more than features.
 
 ## Commands
-- Install: `pip install -e ".[dev,evals,agent,retrieval]"` (or `uv sync --extra dev --extra evals --extra agent --extra retrieval`); the eval tests need the `[evals]` extra, the agent tests the `[agent]` extra, the retrieval tests (`tests/retrieval/`) the `[retrieval]` extra. CI installs exactly `uv.lock`: `uv sync --locked --extra dev --extra evals --extra agent --extra retrieval` reproduces it locally (pip ignores the lock); after changing dependencies run `uv lock` and commit it
+- Install: `pip install -e ".[dev,evals,agent,retrieval,observability]"` (or `uv sync --extra dev --extra evals --extra agent --extra retrieval --extra observability`); the eval tests need the `[evals]` extra, the agent tests the `[agent]` extra, the retrieval tests (`tests/retrieval/`) the `[retrieval]` extra, the telemetry tests the `[observability]` extra. CI installs exactly `uv.lock`: `uv sync --locked --extra dev --extra evals --extra agent --extra retrieval --extra observability` reproduces it locally (pip ignores the lock); after changing dependencies run `uv lock` and commit it
 - Lint and format: `ruff check --fix . && ruff format .`
 - Types: `mypy`
 - Tests: `pytest -q` (unit tests only; no network)

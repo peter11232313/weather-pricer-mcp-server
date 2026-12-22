@@ -12,7 +12,9 @@ from typing import Any, Protocol
 
 from mcp.client import Client
 from mcp.types import TextContent, Tool
+from opentelemetry.trace import SpanKind
 
+from weather_pricer_mcp import telemetry
 from weather_pricer_mcp.client import PricerApi
 from weather_pricer_mcp.errors import PricerUnavailable
 from weather_pricer_mcp.evals.cases import Case
@@ -138,22 +140,35 @@ async def call_tool(mcp: Client, block: dict[str, Any]) -> tuple[ToolCall, dict[
         too, and the MCP server is not called.
     """
     name = str(block.get("name", ""))
+    call_id = str(block.get("id", ""))
     arguments, error = block_arguments(block)
     started = time.perf_counter()
     structured: Any = None
-    if error is not None:
-        text, is_error = error, True
-    else:
-        try:
-            result = await mcp.call_tool(name, arguments)
-            text = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
-            structured = result.structured_content
-            is_error = bool(result.is_error)
-        except Exception as e:  # noqa: BLE001 - reported to the model as a failed tool call
-            text = f"{type(e).__name__}: {e}"
-            is_error = True
+    tool = telemetry.tool_name(name)
+    attributes = {
+        telemetry.GEN_AI_OPERATION_NAME: telemetry.OPERATION_EXECUTE_TOOL,
+        telemetry.GEN_AI_TOOL_NAME: tool,
+        telemetry.GEN_AI_TOOL_CALL_ID: call_id[: telemetry.TOOL_NAME_LIMIT],
+    }
+    with telemetry.span(
+        f"{telemetry.OPERATION_EXECUTE_TOOL} {tool}", attributes=attributes
+    ) as span:
+        if error is not None:
+            text, is_error = error, True
+            telemetry.mark_error(span, telemetry.ERROR_INVALID_ARGUMENTS)
+        else:
+            try:
+                result = await mcp.call_tool(name, arguments)
+                text = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
+                structured = result.structured_content
+                is_error = bool(result.is_error)
+            except Exception as e:  # noqa: BLE001 - reported to the model as a failed tool call
+                text = f"{type(e).__name__}: {e}"
+                is_error = True
+            if is_error:
+                telemetry.mark_error(span, telemetry.ERROR_TOOL)
     record = ToolCall(
-        id=str(block.get("id", "")),
+        id=call_id,
         name=name,
         arguments=arguments,
         result_text=text,
@@ -181,8 +196,33 @@ async def model_turn(client: ModelClient, request: ModelRequest) -> tuple[ModelR
     Returns:
         The response and its `ModelTurn`. Exceptions from the client propagate.
     """
+    labels = telemetry.current_labels()
+    attributes: dict[str, Any] = {
+        telemetry.GEN_AI_OPERATION_NAME: telemetry.OPERATION_CHAT,
+        telemetry.GEN_AI_REQUEST_MODEL: request.model,
+    }
+    if labels is not None:
+        attributes[telemetry.GEN_AI_PROVIDER_NAME] = labels.provider
+    metric_attributes = {**telemetry.eval_attributes(), **attributes}
     started = time.perf_counter()
-    response = await client.create(request)
+    with telemetry.span(
+        f"{telemetry.OPERATION_CHAT} {request.model}", kind=SpanKind.CLIENT, attributes=attributes
+    ) as span:
+        try:
+            response = await client.create(request)
+        except Exception as e:
+            telemetry.mark_error(span, type(e).__name__)
+            metric_attributes[telemetry.ERROR_TYPE] = type(e).__name__
+            telemetry.operation_duration.record(time.perf_counter() - started, metric_attributes)
+            raise
+        span.set_attribute(telemetry.GEN_AI_RESPONSE_FINISH_REASONS, [response.stop_reason])
+        span.set_attribute(telemetry.GEN_AI_USAGE_INPUT_TOKENS, response.input_tokens)
+        span.set_attribute(telemetry.GEN_AI_USAGE_OUTPUT_TOKENS, response.output_tokens)
+    telemetry.operation_duration.record(time.perf_counter() - started, metric_attributes)
+    for token_type, count in (("input", response.input_tokens), ("output", response.output_tokens)):
+        telemetry.token_usage.record(
+            count, {**metric_attributes, telemetry.GEN_AI_TOKEN_TYPE: token_type}
+        )
     turn = ModelTurn(
         stop_reason=response.stop_reason,
         content=response.content,
@@ -358,15 +398,29 @@ async def run_all(
     for case in cases:
         pricer: PricerApi = DownPricer() if case.pricer_fault == "down" else api
         for repeat in range(1, repeats + 1):
-            transcript = await case_runner(
-                case,
-                client,
-                build_server(pricer, docs),
-                model_id=model_id,
-                effort=effort,
-                repeat=repeat,
-                max_tool_calls=max_tool_calls,
-            )
+            with telemetry.span(
+                telemetry.SPAN_EVAL_CASE,
+                attributes={
+                    telemetry.EVAL_CASE_ID: case.id,
+                    telemetry.EVAL_CASE_CATEGORY: case.category.value,
+                    telemetry.EVAL_CASE_REPEAT: repeat,
+                },
+            ) as span:
+                transcript = await case_runner(
+                    case,
+                    client,
+                    build_server(pricer, docs),
+                    model_id=model_id,
+                    effort=effort,
+                    repeat=repeat,
+                    max_tool_calls=max_tool_calls,
+                )
+                span.set_attribute(telemetry.EVAL_CASE_OUTCOME, transcript.outcome.value)
+                if transcript.outcome is Outcome.MODEL_ERROR:
+                    telemetry.mark_error(span, telemetry.ERROR_MODEL)
+                labels = telemetry.current_labels()
+                if labels is not None:
+                    labels.case_spans[(case.id, repeat)] = span.get_span_context()
             transcripts.append(transcript)
             if on_transcript is not None:
                 on_transcript(transcript)
