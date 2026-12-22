@@ -87,7 +87,7 @@ _Last updated: 2026-12-23_
   (DEVELOPMENT-LOG 9). 1,061 tests; review PASS, its NIT on deeply nested JSON taken; all 7
   acceptance criteria ticked.
 
-- **Spec 009 — observability** (branch `feat/009-observability`, 2026-12-20, not merged yet):
+- **Spec 009 — observability** (merged, PR #18):
   OpenTelemetry spans and metrics behind `OTEL_EXPORTER_OTLP_ENDPOINT` (server, evals, agent,
   retrieval), no content in telemetry, the `[observability]` extra, and a pinned otel-lgtm
   compose file with a provisioned dashboard (DEVELOPMENT-LOG 10). 1,118 tests; review PASS, its
@@ -106,8 +106,8 @@ _Last updated: 2026-12-23_
    showed answers that misread a right passage, which only the judge would catch); note in the
    next 42-case report that graders versions 1 and 2 give the same verdicts there, and which
    verdicts version 3 (date spans) changes. Dify deferred.
-3. Spec 009: open the PR and merge. Follow-up from its smoke run: after a guard rejection the
-   agent can answer without pricing (`ex-ou-lower`, DEVELOPMENT-LOG 10.8).
+3. Spec 009 follow-up from its smoke run: after a guard rejection the agent can answer without
+   pricing (`ex-ou-lower`, DEVELOPMENT-LOG 10.8).
 4. Cloud as code (Dockerfile, Terraform for ECS and Bedrock), validated and planned only.
 5. Paid phase: AWS and Bedrock access, prices in `evals/prices.toml`, `calibrate`, smoke run,
    baselines for the plain model and the agent, a short deployment, then destroy.
