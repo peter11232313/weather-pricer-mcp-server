@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- MIT licence (`LICENSE`).
 - Observability (spec 009): OpenTelemetry traces and metrics, exported over OTLP/HTTP only when
   `OTEL_EXPORTER_OTLP_ENDPOINT` is set (server, `evals`, `agent`, `retrieval`; exit 2 naming the
   extra when the SDK is missing). Spans for eval runs, cases and grades, model turns with token

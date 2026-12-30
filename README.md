@@ -295,3 +295,6 @@ pip install -e ".[dev,evals,agent,retrieval,observability]"
 ruff check . && ruff format --check . && mypy && pytest -q
 ```
 CI runs the same checks with `uv` on every push and pull request.
+
+## Licence
+[MIT](LICENSE).
